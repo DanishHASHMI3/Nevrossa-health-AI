@@ -1,0 +1,6 @@
+{
+  "name": "Nevrossa Health AI",
+  "description": "Medical guidance and insurance billing intelligence platform with built-in GenAI evaluation suite.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -4,10 +4,22 @@ export default function Sidebar({
   activePage,
   setActivePage,
   patient,
+  currentUser,
   onOpenVoiceChat,
   mobileOpen,
   setMobileOpen,
+  isAdmin = false,
+  onOpenAdmin,
 }) {
+  const userName = currentUser?.name || patient?.name || 'Signed-in user';
+  const userRole = currentUser?.role || 'Clinician';
+  const userInitials = userName
+    .split(' ')
+    .filter(Boolean)
+    .map((part) => part[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
   const navSections = [
     {
       title: 'Overview',
@@ -35,19 +47,47 @@ export default function Sidebar({
     },
   ];
 
+  // Evaluation is a clinical governance tool; the API enforces Doctor/Admin.
+  if (['Doctor', 'Admin'].includes(userRole)) {
+    navSections.push({
+      title: 'GenAI Evaluation',
+      items: [
+        { id: 'evaluation', label: 'Evaluation Suite', icon: 'fa-clipboard-check' },
+      ],
+    });
+  }
+
+  // Only an Admin session sees the admin area entry point.
+  if (isAdmin) {
+    navSections.push({
+      title: 'Administration',
+      items: [{ id: 'admin', label: 'Admin Panel', icon: 'fa-shield-halved' }],
+    });
+  }
+
   const handleNavClick = (id) => {
+    if (id === 'admin') {
+      if (setMobileOpen) setMobileOpen(false);
+      onOpenAdmin?.();
+      return;
+    }
+
     setActivePage(id);
     if (setMobileOpen) setMobileOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   return (
-    <aside className={`sidebar ${mobileOpen ? 'mobile-open' : ''}`}>
+    <aside
+      id="primary-sidebar"
+      className={`sidebar ${mobileOpen ? 'mobile-open' : ''}`}
+      aria-label="Primary navigation"
+    >
       {/* Brand Header */}
       <div className="sidebar-logo flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-teal-400 flex items-center justify-center shadow-md flex-shrink-0">
-            <i className="fa-solid fa-heart-pulse text-white text-base" />
+            <i className="fa-solid fa-heart-pulse text-white text-base" aria-hidden="true" />
           </div>
           <div>
             <h1 className="text-white font-bold text-base tracking-tight leading-tight">Nevrossa</h1>
@@ -56,63 +96,63 @@ export default function Sidebar({
             </p>
           </div>
         </div>
-        <span className="badge bg-teal-900/60 text-teal-300 text-[10px] border border-teal-500/30">
-          v4.8 Ultra
+        <span className="badge bg-amber-400/15 text-amber-300 text-[10px] border border-amber-400/30">
+          Demo
         </span>
       </div>
 
       {/* Smooth scrollable navigation */}
-      <div className="sidebar-nav">
-        {navSections.map((sec, idx) => (
-          <div key={idx}>
+      <nav className="sidebar-nav">
+        {navSections.map((sec) => (
+          <div key={sec.title}>
             <div className="sidebar-section">{sec.title}</div>
             {sec.items.map((item) => {
               const isActive = activePage === item.id;
               return (
-                <div
+                <button
                   key={item.id}
+                  type="button"
                   className={`sidebar-link ${isActive ? 'active' : ''}`}
                   onClick={() => handleNavClick(item.id)}
+                  aria-current={isActive ? 'page' : undefined}
                 >
-                  <i className={`fa-solid ${item.icon} w-5 text-sm ${item.isSpecial ? 'text-amber-400' : ''}`} />
+                  <i className={`fa-solid ${item.icon} w-5 text-sm`} aria-hidden="true" />
                   <span className="flex-1">{item.label}</span>
-                  {item.isSpecial && (
-                    <span className="badge bg-amber-400/20 text-amber-300 text-[9px] border border-amber-400/40">
-                      100/100
-                    </span>
+                  {item.id === 'admin' && (
+                    <i className="fa-solid fa-arrow-right text-[10px] opacity-60" aria-hidden="true" />
                   )}
-                </div>
+                </button>
               );
             })}
           </div>
         ))}
-      </div>
+      </nav>
 
-      {/* Patient Footer */}
+      {/* Signed-in User Footer */}
       <div className="sidebar-footer">
-        <div className="flex items-center gap-3">
+        <div className="flex items-start gap-3">
           <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-blue-600 to-teal-400 flex items-center justify-center font-bold text-white text-xs border border-white/20 flex-shrink-0">
-            {patient?.name
-              ? patient.name
-                  .split(' ')
-                  .map((n) => n[0])
-                  .join('')
-              : 'AM'}
+            {userInitials || 'NU'}
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-xs text-white font-semibold truncate leading-tight">
-              {patient?.name || 'Alex Morgan'}
+            <p className="text-xs text-white font-semibold leading-snug break-words">
+              {userName}
             </p>
-            <p className="text-[10px] text-teal-400 font-mono truncate">
-              {patient?.id || '#NV-2847193'} · PPO ACTIVE
+            <p className="text-[10px] text-teal-400 font-semibold leading-snug break-words mt-0.5">
+              {userRole}
             </p>
+            <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-amber-400/15 text-amber-300 border border-amber-400/30 text-[9px] font-semibold leading-none">
+              Demo
+            </span>
           </div>
           <button
+            type="button"
             onClick={onOpenVoiceChat}
-            title="Quick Voice Mic"
-            className="text-slate-400 hover:text-white p-1 flex-shrink-0"
+            title="Open voice assistant"
+            aria-label="Open voice assistant"
+            className="icon-btn !min-w-[32px] !min-h-[32px] text-slate-400 hover:text-white hover:!bg-white/10 flex-shrink-0"
           >
-            <i className="fa-solid fa-microphone text-xs" />
+            <i className="fa-solid fa-microphone text-xs" aria-hidden="true" />
           </button>
         </div>
       </div>

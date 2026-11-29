@@ -33,19 +33,20 @@ export default function TelehealthView({ onJoinTelehealth, onShowToast }) {
   ];
 
   const handleBook = (name) => {
-    onShowToast(`Consultation booking initiated with ${name}`, 'success');
+    onShowToast(`Booking request recorded for ${name} (demo only)`, 'success');
   };
 
   return (
-    <div className="p-7 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="page">
+      <div className="page-header">
         <div>
-          <p className="card-title">HIPAA Encrypted Virtual Examination</p>
-          <h1 className="text-2xl font-black text-slate-900">
+          <p className="card-title">Demo Virtual Examination · Sample Data Only</p>
+          <h1 className="page-heading">
             Telehealth Consultations
           </h1>
         </div>
         <button
+          type="button"
           onClick={() => handleBook('Dr. Sarah Chen, MD')}
           className="btn btn-primary text-xs"
         >
@@ -70,6 +71,7 @@ export default function TelehealthView({ onJoinTelehealth, onShowToast }) {
         </div>
         <div className="flex flex-col sm:flex-row gap-3 flex-shrink-0">
           <button
+            type="button"
             onClick={onJoinTelehealth}
             className="btn !bg-white !text-blue-700 hover:!bg-blue-50 text-xs !py-3 !px-5 font-bold shadow-lg"
           >
@@ -77,10 +79,13 @@ export default function TelehealthView({ onJoinTelehealth, onShowToast }) {
             Join Virtual Room Now
           </button>
           <button
-            onClick={() => onShowToast('Reschedule modal opened', 'info')}
+            type="button"
+            disabled
+            title="Rescheduling is not built in this demo"
             className="btn btn-outline !text-white !border-white/40 hover:!bg-white/10 text-xs"
           >
             Reschedule
+            <span className="badge badge-soon text-[9px] ml-1">Coming soon</span>
           </button>
         </div>
       </div>
@@ -106,6 +111,7 @@ export default function TelehealthView({ onJoinTelehealth, onShowToast }) {
                 </span>
               </div>
               <button
+                type="button"
                 onClick={() => handleBook(s.name)}
                 className="btn btn-secondary w-full text-xs mt-4"
               >

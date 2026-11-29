@@ -571,7 +571,7 @@ export default function DashboardView({
   }, [chartMetric, dateRange]);
 
   return (
-    <div className="p-6 md:p-8 space-y-7 max-w-[1680px] mx-auto">
+    <div className="p-6 md:p-8 space-y-6 max-w-[1680px] mx-auto">
       {/* ====================================================================
           TOP CLINICAL HEADER & SYNCHRONIZATION BAR
           ==================================================================== */}
@@ -595,6 +595,7 @@ export default function DashboardView({
 
         <div className="flex items-center gap-2.5 flex-wrap">
           <button
+            type="button"
             onClick={handleManualRefresh}
             disabled={isRefreshing}
             className="btn btn-outline text-xs !py-2 !px-3.5 hover:bg-slate-50 flex items-center gap-2"
@@ -604,18 +605,12 @@ export default function DashboardView({
             <span>{isRefreshing ? 'Polling Sensors...' : 'Sync Telemetry'}</span>
           </button>
           <button
+            type="button"
             onClick={() => onNavigate('encounters')}
             className="btn btn-secondary text-xs !py-2 !px-3.5"
           >
             <i className="fa-solid fa-notes-medical text-blue-600 mr-1.5" />
             Encounter Records ({encounters.length})
-          </button>
-          <button
-            onClick={onOpenEncounter}
-            className="btn btn-primary text-xs !py-2 !px-4 shadow-sm"
-          >
-            <i className="fa-solid fa-plus mr-1.5" />
-            New SOAP Note
           </button>
         </div>
       </div>
@@ -623,7 +618,7 @@ export default function DashboardView({
       {/* ====================================================================
           SECTION 4.A: PATIENT COHORT OVERVIEW & ACTIVE SUBJECT SELECTOR
           ==================================================================== */}
-      <section className="space-y-3">
+      <section className="space-y-4">
         {/* Cohort Metric Counters */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div className="card !p-4 border-l-4 border-l-blue-600 bg-white">
@@ -685,6 +680,7 @@ export default function DashboardView({
               <i className="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs" />
               <input
                 type="text"
+                aria-label="Search the patient registry"
                 placeholder="Search name, ID, diagnosis..."
                 value={cohortSearch}
                 onChange={(e) => setCohortSearch(e.target.value)}
@@ -692,17 +688,19 @@ export default function DashboardView({
               />
               {cohortSearch && (
                 <button
+                  type="button"
+                  aria-label="Clear patient search"
                   onClick={() => setCohortSearch('')}
                   className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 text-xs"
                 >
-                  <i className="fa-solid fa-xmark" />
+                  <i className="fa-solid fa-xmark" aria-hidden="true" />
                 </button>
               )}
             </div>
           </div>
 
           {/* Status Tabs */}
-          <div className="flex items-center gap-1.5 border-b border-slate-100 pb-2 mb-3 text-xs overflow-x-auto">
+          <div className="flex items-center gap-1.5 border-b border-slate-100 pb-2 mb-4 text-xs overflow-x-auto">
             <span className="text-slate-400 font-semibold mr-1">Filter:</span>
             {[
               { id: 'all', label: `All Cohort (${SYNTHETIC_COHORT.length})` },
@@ -712,6 +710,8 @@ export default function DashboardView({
             ].map((tab) => (
               <button
                 key={tab.id}
+                type="button"
+                aria-pressed={cohortFilter === tab.id}
                 onClick={() => setCohortFilter(tab.id)}
                 className={`px-2.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap transition ${
                   cohortFilter === tab.id
@@ -728,7 +728,7 @@ export default function DashboardView({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-44 overflow-y-auto pr-1">
             {filteredCohort.length === 0 ? (
               <div className="col-span-full py-4 text-center text-xs text-slate-400">
-                No patients match "{cohortSearch}". <button onClick={() => { setCohortSearch(''); setCohortFilter('all'); }} className="text-teal-600 font-bold hover:underline">Reset Filters</button>
+                No patients match "{cohortSearch}". <button type="button" onClick={() => { setCohortSearch(''); setCohortFilter('all'); }} className="text-teal-600 font-bold hover:underline">Reset Filters</button>
               </div>
             ) : (
               filteredCohort.map((p) => {
@@ -736,11 +736,22 @@ export default function DashboardView({
                 return (
                   <div
                     key={p.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={isSelected}
+                    aria-label={`Set active patient to ${p.name}`}
                     onClick={() => {
                       setSelectedCohortPatient(p);
                       onShowToast?.(`Active patient switched to ${p.name}`, 'info');
                     }}
-                    className={`p-2.5 rounded-xl border text-xs cursor-pointer transition flex items-center justify-between ${
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedCohortPatient(p);
+                        onShowToast?.(`Active patient switched to ${p.name}`, 'info');
+                      }
+                    }}
+                    className={`p-4 rounded-xl border text-xs cursor-pointer transition flex items-center justify-between ${
                       isSelected
                         ? 'border-teal-500 bg-teal-50/50 ring-1 ring-teal-500/30'
                         : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50'
@@ -774,7 +785,7 @@ export default function DashboardView({
       {/* ====================================================================
           SECTION 4.B: COMPREHENSIVE HEALTH METRICS (6 Summary Cards)
           ==================================================================== */}
-      <section className="space-y-3">
+      <section className="space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <i className="fa-solid fa-wave-square text-teal-600 text-sm" />
@@ -790,8 +801,17 @@ export default function DashboardView({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
           {/* 1. Heart Rate */}
           <div
+            role="button"
+            tabIndex={0}
+            aria-label="Open vitals and telemetry"
             className="card cursor-pointer hover:border-blue-400 hover:shadow-md transition bg-white"
             onClick={() => onNavigate('vitals')}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onNavigate('vitals');
+              }
+            }}
           >
             <div className="flex justify-between items-start mb-1.5">
               <p className="card-title text-slate-500">Resting Heart Rate</p>
@@ -816,8 +836,17 @@ export default function DashboardView({
 
           {/* 2. Blood Pressure */}
           <div
+            role="button"
+            tabIndex={0}
+            aria-label="Open vitals and telemetry"
             className="card cursor-pointer hover:border-blue-400 hover:shadow-md transition bg-white"
             onClick={() => onNavigate('vitals')}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onNavigate('vitals');
+              }
+            }}
           >
             <div className="flex justify-between items-start mb-1.5">
               <p className="card-title text-slate-500">Blood Pressure</p>
@@ -842,8 +871,17 @@ export default function DashboardView({
 
           {/* 3. Oxygen Saturation */}
           <div
+            role="button"
+            tabIndex={0}
+            aria-label="Open vitals and telemetry"
             className="card cursor-pointer hover:border-blue-400 hover:shadow-md transition bg-white"
             onClick={() => onNavigate('vitals')}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onNavigate('vitals');
+              }
+            }}
           >
             <div className="flex justify-between items-start mb-1.5">
               <p className="card-title text-slate-500">Oxygen Saturation</p>
@@ -868,8 +906,17 @@ export default function DashboardView({
 
           {/* 4. Body Temperature */}
           <div
+            role="button"
+            tabIndex={0}
+            aria-label="Open vitals and telemetry"
             className="card cursor-pointer hover:border-blue-400 hover:shadow-md transition bg-white"
             onClick={() => onNavigate('vitals')}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onNavigate('vitals');
+              }
+            }}
           >
             <div className="flex justify-between items-start mb-1.5">
               <p className="card-title text-slate-500">Body Temperature</p>
@@ -894,8 +941,17 @@ export default function DashboardView({
 
           {/* 5. Respiratory Rate */}
           <div
+            role="button"
+            tabIndex={0}
+            aria-label="Open vitals and telemetry"
             className="card cursor-pointer hover:border-blue-400 hover:shadow-md transition bg-white"
             onClick={() => onNavigate('vitals')}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onNavigate('vitals');
+              }
+            }}
           >
             <div className="flex justify-between items-start mb-1.5">
               <p className="card-title text-slate-500">Respiratory Rate</p>
@@ -920,8 +976,17 @@ export default function DashboardView({
 
           {/* 6. HRV RMSSD */}
           <div
+            role="button"
+            tabIndex={0}
+            aria-label="Open vitals and telemetry"
             className="card cursor-pointer hover:border-blue-400 hover:shadow-md transition bg-white"
             onClick={() => onNavigate('vitals')}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onNavigate('vitals');
+              }
+            }}
           >
             <div className="flex justify-between items-start mb-1.5">
               <p className="card-title text-slate-500">HRV (RMSSD)</p>
@@ -967,6 +1032,7 @@ export default function DashboardView({
           <div className="flex items-center gap-2 flex-wrap">
             {/* Metric Dropdown */}
             <select
+              aria-label="Chart metric"
               value={chartMetric}
               onChange={(e) => setChartMetric(e.target.value)}
               className="text-xs rounded-lg border border-slate-200 px-3 py-1.5 bg-slate-50 text-slate-800 font-semibold focus:outline-none focus:border-teal-500"
@@ -987,6 +1053,8 @@ export default function DashboardView({
               ].map((range) => (
                 <button
                   key={range.id}
+                  type="button"
+                  aria-pressed={dateRange === range.id}
                   onClick={() => setDateRange(range.id)}
                   className={`px-2.5 py-1 rounded-md transition ${
                     dateRange === range.id
@@ -1060,6 +1128,8 @@ export default function DashboardView({
                 {['all', 'unreviewed', 'reviewed'].map((af) => (
                   <button
                     key={af}
+                    type="button"
+                    aria-pressed={alertFilter === af}
                     onClick={() => setAlertFilter(af)}
                     className={`px-2 py-0.5 text-[11px] rounded-md font-semibold capitalize ${
                       alertFilter === af
@@ -1121,14 +1191,14 @@ export default function DashboardView({
                       </div>
 
                       <div className="flex items-center gap-2">
-                        <button
+                        <button type="button"
                           onClick={() => onNavigate(alt.actionModule)}
                           className="text-[11px] text-blue-700 font-bold hover:underline"
                         >
                           {alt.actionLabel} &rarr;
                         </button>
                         {!alt.reviewed && (
-                          <button
+                          <button type="button"
                             onClick={() => handleAcknowledgeAlert(alt.id)}
                             className="btn btn-outline !py-0.5 !px-2 text-[10px] font-bold !bg-white hover:border-emerald-500 hover:text-emerald-700"
                           >
@@ -1145,7 +1215,7 @@ export default function DashboardView({
 
           <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400 font-mono">
             <span>Deterministic Reference: ACC/AHA &amp; Endocrine Society</span>
-            <button
+            <button type="button"
               onClick={() => onNavigate('settings')}
               className="text-teal-700 font-bold hover:underline"
             >
@@ -1164,7 +1234,7 @@ export default function DashboardView({
                   Chronological Clinical Activity Feed
                 </h3>
               </div>
-              <button
+              <button type="button"
                 onClick={() => onNavigate('records')}
                 className="text-xs text-blue-600 font-semibold hover:underline"
               >
@@ -1176,7 +1246,16 @@ export default function DashboardView({
               {INITIAL_ACTIVITIES.map((act) => (
                 <div
                   key={act.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Open ${act.title}`}
                   onClick={() => onNavigate(act.destination)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onNavigate(act.destination);
+                    }
+                  }}
                   className="p-3 rounded-xl border border-slate-100 hover:border-slate-300 hover:bg-slate-50 transition cursor-pointer flex items-start gap-3"
                 >
                   <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs flex-shrink-0 mt-0.5 ${act.iconBg}`}>
@@ -1199,8 +1278,8 @@ export default function DashboardView({
           </div>
 
           <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400 font-mono">
-            <span>HIPAA § 164.312 Compliant Audit Trail</span>
-            <span className="text-emerald-600 font-semibold">Live Real-time Ledger</span>
+            <span>Demo audit trail · sample data only</span>
+            <span className="text-amber-600 font-semibold">Sample ledger</span>
           </div>
         </section>
       </div>
@@ -1208,7 +1287,7 @@ export default function DashboardView({
       {/* ====================================================================
           SECTION 4.F: QUICK CLINICAL SHORTCUTS & ACTIONS
           ==================================================================== */}
-      <section className="space-y-3">
+      <section className="space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <i className="fa-solid fa-bolt text-teal-600 text-sm" />
@@ -1220,7 +1299,7 @@ export default function DashboardView({
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <button
+          <button type="button"
             onClick={() => onQuickAsk('Run differential symptom check')}
             className="p-4 bg-white border border-slate-200 rounded-xl hover:border-blue-500 text-left transition flex items-center gap-3 shadow-xs hover:shadow-sm"
           >
@@ -1233,7 +1312,7 @@ export default function DashboardView({
             </div>
           </button>
 
-          <button
+          <button type="button"
             onClick={onOpenEncounter}
             className="p-4 bg-white border border-slate-200 rounded-xl hover:border-teal-500 text-left transition flex items-center gap-3 shadow-xs hover:shadow-sm"
           >
@@ -1246,7 +1325,7 @@ export default function DashboardView({
             </div>
           </button>
 
-          <button
+          <button type="button"
             onClick={() => onNavigate('billing')}
             className="p-4 bg-white border border-slate-200 rounded-xl hover:border-emerald-500 text-left transition flex items-center gap-3 shadow-xs hover:shadow-sm"
           >
@@ -1259,7 +1338,7 @@ export default function DashboardView({
             </div>
           </button>
 
-          <button
+          <button type="button"
             onClick={onJoinTelehealth}
             className="p-4 bg-white border border-slate-200 rounded-xl hover:border-rose-500 text-left transition flex items-center gap-3 shadow-xs hover:shadow-sm"
           >

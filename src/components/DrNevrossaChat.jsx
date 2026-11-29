@@ -1,520 +1,444 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { addUserMessage, applyAssistantDelta } from '../lib/chatMessages.js';
 
-// Multilingual Clinical Knowledge Base with native clinical terminology
-const KNOWLEDGE_RESPONSES = {
-  'en-US': {
-    welcome:
-      'Hello Alex. I am Dr. Nevrossa AI, your clinical intelligence officer. I monitor your cardiac telemetry, biomechanics, lab biomarkers, and medical claims in real time. Speak or type in any language—I will automatically detect it. How may I assist your health or performance today?',
-    fatigue:
-      'Clinical correlation found: Your 7-day HRV (RMSSD) is 48ms against a 55ms baseline, pointing to accumulated autonomic nervous system fatigue.<br><br><strong>Clinical Prescription:</strong><br>• Limit today to 50 min Zone 2 aerobic volume (Target HR 138-148 bpm).<br>• 0% incline on soft gravel or rubber track.<br>• Target 3L fluid intake with 500mg sodium / potassium electrolytes.<br>• Avoid caffeine after 14:00 to protect deep sleep architecture.',
-    knee:
-      '<strong>Clinical Differential Assessment (Knee Pain):</strong><br>1. <em>Primary Suspect:</em> Iliotibial Band Friction Syndrome (ICD-10: M76.31). Typical presentation: Lateral pain peaking during foot-strike at ~30° flexion.<br>2. <em>Secondary Differential:</em> Lateral meniscus tear or patellofemoral tracking syndrome.<br><br><strong>Immediate Action Plan:</strong> Cease downhill running for 72 hours. Do NOT take NSAIDs if tendon healing is prioritized. Perform Ober stretch and foam-roll the tensor fasciae latae (TFL).',
-    insurance:
-      'Your <strong>BlueCross BlueShield PPO</strong> is active and in-network.<br>• Current Deductible Met: <strong>$450 / $1,500</strong> (30%).<br>• Out-of-Pocket Max: <strong>$1,240 / $5,000</strong>.<br>• Office Copay (CPT 99214): <strong>$37.00</strong>.<br>• Preventive care & Annual screenings: <strong>100% Covered ($0 copay)</strong>.',
-    labs:
-      'Your Comprehensive Metabolic Panel shows optimal glycemic regulation (HbA1c: 5.2%) and favorable lipids (Total Cholesterol: 178 mg/dL). Note: <strong>Vitamin D is borderline at 32 ng/mL</strong>. Supplementing 2,000 IU Vitamin D3 daily with dietary fats is clinically recommended for bone density and muscle power.',
-    redFlag:
-      '<strong class="text-rose-600"><i class="fa-solid fa-triangle-exclamation mr-1"></i>RED FLAG CLINICAL EMERGENCY:</strong><br>Your description indicates potential acute cardiorespiratory distress. Stop all exertion immediately. Call Emergency Services (911 / 112) or proceed to the nearest emergency department. Telemetry event logged.',
-    default:
-      'I have cross-referenced your patient file (ID: #NV-2847193), continuous Lead II ECG, and lab history. To provide precise clinical guidance, could you specify the location, onset, and severity (0-10) of any symptoms you are experiencing?',
-  },
-  'ur-PK': {
-    welcome:
-      'السلام علیکم Alex! میں ڈاکٹر نیوروسا AI ہوں۔ میں آپ کے کارڈیک ڈیٹا، ای سی جی، لیب ٹیسٹ اور انشورنس کا خودکار تجزیہ کر رہا ہوں۔ آپ کسی بھی زبان میں بول سکتے ہیں، میں زبان کی خودکار شناخت کروں گا۔ میں آپ کی کیا مدد کر سکتا ہوں؟',
-    fatigue:
-      'آپ کی تھکاوٹ ڈیٹا کے عین مطابق ہے: آپ کی 7 روزہ HRV کم ہو کر 48ms ہو گئی ہے (نارمل بیس لائن: 55ms)۔<br><br><strong>طبی نسخہ:</strong><br>• آج صرف زون 2 میں 50 منٹ ہلکی جاگنگ کریں (دل کی دھڑکن 138-148 BPM تک محدود رکھیں)۔<br>• ڈھلوان پر دوڑنے سے گریز کریں۔<br>• پانی اور الیکٹرولائٹس کا زیادہ استعمال کریں۔<br>• دوپہر 2 بجے کے بعد کیفین سے پرہیز کریں تاکہ گہری نیند محفوظ رہے۔',
-    knee:
-      '<strong>گھٹنے کے درد کی طبی تشخیص:</strong><br>1. <em>بنیادی شبہ:</em> آئیلیوٹبیل بینڈ سنڈروم (ICD-10: M76.31)۔ پاؤں زمین پر پڑنے اور 30 ڈگری موڑ پر باہر کی طرف درد۔<br>2. <em>ثانوی امکان:</em> مینسکس یا پیٹیلوفیمورل جوڑ کا دباؤ۔<br><br><strong>فوری تدابیر:</strong> ڈھلوان پر دوڑنا 72 گھنٹوں کے لیے روک دیں، برف کی ٹکور کریں اور TFL پٹھوں کی اسٹریچنگ کریں۔',
-    insurance:
-      'آپ کا <strong>BlueCross BlueShield PPO</strong> انشورنس فعال ہے:<br>• سالانہ ڈیکٹیبل: $450 ادا ہو چکا ہے ($1,500 میں سے)۔<br>• آؤٹ آف پاکٹ حد: $1,240 / $5,000۔<br>• ڈاکٹر کے چیک اپ (CPT 99214) کا کوپے صرف <strong>$37.00</strong> ہے۔<br>• حفاظتی ٹیسٹ 100 فیصد مفت ہیں۔',
-    labs:
-      'آپ کے میٹابولک بلڈ پینل کے نتائج اچھے ہیں: شوگر (HbA1c: 5.2%) بالکل نارمل ہے۔ لیکن <strong>وٹامن ڈی 32 ng/mL پر بارڈر لائن ہے</strong>۔ روزانہ 2,000 IU وٹامن D3 لینا تجویز کیا جاتا ہے۔',
-    redFlag:
-      '<strong class="text-rose-600"><i class="fa-solid fa-triangle-exclamation mr-1"></i>ہنگامی طبی انتباہ (ریڈ فلیگ):</strong><br>سینے میں شدید درد، سانس پھولنا یا بے ہوشی دل کی نالیوں کی ایمرجنسی کی علامت ہو سکتی ہے۔ فوراً تمام سرگرمیاں روکیں اور ایمرجنسی سروسز (911 / 112) سے رابطہ کریں یا قریبی ہسپتال پہنچیں۔',
-    default:
-      'میں نے آپ کا میڈیکل ریکارڈ چیک کر لیا ہے۔ براہ کرم اپنی علامات، ان کا آغاز اور شدت (0 سے 10 تک) بتائیں تاکہ درست رہنمائی کی جا سکے۔',
-  },
-  'hi-IN': {
-    welcome:
-      'नमस्ते Alex! मैं डॉ. नेवरोसा AI हूँ। मैं आपके विटल्स, लीड II ईसीजी, लैब बायोमार्कर और बीमा क्लेम की वास्तविक समय में निगरानी कर रहा हूँ। आप किसी भी भाषा में बोल सकते हैं, भाषा अपने आप पहचानी जाएगी।',
-    fatigue:
-      'आपकी थकान आपके शारीरिक डेटा से मेल खाती है: आपकी 7-दिवसीय HRV घटकर 48ms रह गई है (सामान्य: 55ms)।<br><br><strong>चिकित्सीय सलाह:</strong><br>• आज केवल 50 मिनट ज़ोन 2 में हल्का कार्डियो करें (हृदय गति 138-148 BPM)।<br>• पर्याप्त पानी और इलेक्ट्रोलाइट्स लें।<br>• रात को पूरी 8 घंटे की नींद लें।',
-    knee:
-      '<strong>घुटने के दर्द का निदान:</strong><br>1. <em>मुख्य संभावना:</em> इलियोटिबियल बैंड सिंड्रोम (ICD-10: M76.31)।<br>2. <em>अन्य संभावना:</em> मेनिस्कस खिंचाव।<br><br><strong>उपचार:</strong> 72 घंटे तक ढलान पर दौड़ने से बचें और बर्फ लगाएं।',
-    insurance:
-      'आपका <strong>BlueCross BlueShield PPO</strong> बीमा सक्रिय है। डॉक्टर विज़िट का खर्च केवल <strong>$37.00</strong> है और वार्षिक स्क्रीनिंग 100% कवर्ड है।',
-    labs:
-      'आपके रक्त परीक्षण में ब्लड शुगर (HbA1c 5.2%) बिल्कुल ठीक है। <strong>विटामिन डी 32 ng/mL</strong> पर कम है, दैनिक सप्लीमेंट लेना अनुशंसित है।',
-    redFlag:
-      '<strong class="text-rose-600"><i class="fa-solid fa-triangle-exclamation mr-1"></i>आपातकालीन चिकित्सा चेतावनी:</strong><br>छाती में दबाव या सांस लेने में अत्यधिक कठिनाई दिल के दौरे का संकेत हो सकती है। तुरंत 108/911 पर कॉल करें या नजदीकी आपातकालीन कक्ष में जाएं।',
-    default:
-      'मैंने आपकी मेडिकल फ़ाइल देख ली है। कृपया अपने दर्द की जगह और तीव्रता (0-10) विस्तार से बताएं।',
-  },
-  'de-DE': {
-    welcome:
-      'Guten Tag Alex. Ich bin Dr. Nevrossa KI, Ihre medizinische Überwachungsintelligenz. Sprechen oder schreiben Sie in jeder Sprache – ich erkenne sie automatisch. Wie kann ich heute helfen?',
-    fatigue:
-      'Klinischer Befund bestätigt: Ihre 7-Tage-HRV (RMSSD) liegt bei 48ms gegenüber 55ms Baseline. Dies zeigt eine vegetative Erschöpfung des Nervensystems.<br><br><strong>Klinische Verschreibung:</strong><br>• Heute maximal 50 Minuten Zone 2 Grundlagentraining (Puls 138-148 bpm).<br>• Keine Steigungen laufen.<br>• 3 Liter Flüssigkeit mit Elektrolyten zuführen.',
-    knee:
-      '<strong>Differentialdiagnostik Knieschmerz:</strong><br>1. <em>Hauptverdacht:</em> Iliotibiales Bandsyndrom (ICD-10: M76.31). Typischer Schmerz an der Knieaußenseite bei 30° Beugung.<br>2. <em>Sekundär:</em> Meniskusläsion.<br><br><strong>Sofortmaßnahme:</strong> 72 Stunden kein Bergablaufen, TFL dehnen und kühlen.',
-    insurance:
-      'Ihre <strong>BlueCross BlueShield PPO</strong> Versicherung ist aktiv und im Netzwerk.<br>• Eigenanteil Praxisbesuch (CPT 99214): <strong>37,00 $</strong>.<br>• Vorsorgeuntersuchungen: <strong>100 % erstattet</strong>.',
-    labs:
-      'Ihr Stoffwechselprofil ist stabil (HbA1c: 5,2 %, Cholesterin: 178 mg/dL). <strong>Vitamin D ist mit 32 ng/mL grenzwertig</strong>. Eine tägliche Supplementierung von 2.000 IE D3 wird empfohlen.',
-    redFlag:
-      '<strong class="text-rose-600"><i class="fa-solid fa-triangle-exclamation mr-1"></i>KLINISCHER NOTFALL:</strong><br>Ihre Symptome deuten auf ein akutes kardiopulmonales Ereignis hin. Brechen Sie jede Anstrengung sofort ab. Rufen Sie den Notruf (112 / 911) an.',
-    default:
-      'Ihre Vitalwerte und Befunde sind geladen. Bitte beschreiben Sie Lokalisation, Dauer und Stärke (0-10) Ihrer Beschwerden.',
-  },
-  'es-ES': {
-    welcome:
-      'Hola Alex. Soy la Dra. Nevrossa IA. Detecto automáticamente tu idioma materno en voz o texto. ¿En qué te ayudo hoy con tu salud o entrenamiento?',
-    fatigue:
-      'Tu fatiga coincide con tus datos fisiológicos: Tu VFC (HRV) bajó a 48 ms (línea base: 55 ms). <strong>Prescripción:</strong> Hoy solo carrera suave en Zona 2 (FC 138-148 bpm) por 50 min. Duerme 8 horas.',
-    knee:
-      '<strong>Evaluación de rodilla:</strong> Alta probabilidad de Síndrome de la Banda Iliotibial (CIE-10: M76.31). Suspende carreras en bajada por 72 horas y aplica hielo.',
-    insurance:
-      'Tu seguro BlueCross PPO está activo. Copago por consulta médica: $37.00. Deducible cubierto al 30%.',
-    labs:
-      'Perfil metabólico óptimo (HbA1c: 5.2%). <strong>Vitamina D en 32 ng/mL</strong> (límite bajo). Se aconseja suplementar con 2.000 UI diarias.',
-    redFlag:
-      '<strong class="text-rose-600"><i class="fa-solid fa-triangle-exclamation mr-1"></i>EMERGENCIA CLÍNICA:</strong><br>Dolor en el pecho o asfixia repentina requiere atención hospitalaria urgente. Llama al 911 o 112 de inmediato.',
-    default:
-      'He revisado tu expediente médico. Por favor describe tus síntomas específicos para una orientación precisa.',
-  },
-  'fr-FR': {
-    welcome:
-      'Bonjour Alex. Je suis Dr. Nevrossa IA. La détection linguistique automatique est active. Comment puis-je vous aider aujourd’hui?',
-    fatigue:
-      'Votre HRV a diminué à 48ms (normale: 55ms). <strong>Prescription:</strong> Entraînement aérobie modéré Zone 2 aujourd’hui (50 min, FC 138-148 bpm).',
-    knee:
-      "Douleur au genou: Forte suspicion du syndrome de l'essuie-glace (CIM-10: M76.31). Repos relatif et étirements du TFL.",
-    insurance:
-      'Votre assurance BlueCross PPO est active. Quote-part consultation: $37.00.',
-    labs:
-      'Bilan biologique optimal. Vitamine D limite à 32 ng/mL. Prise recommandée de 2 000 UI par jour.',
-    redFlag:
-      '<strong class="text-rose-600"><i class="fa-solid fa-triangle-exclamation mr-1"></i>URGENCE MÉDICALE:</strong><br>Douleur thoracique intense ou détresse respiratoire. Composez le 15 / 112 / 911 immédiatement.',
-    default:
-      'Votre dossier médical est à jour. Décrivez vos symptômes pour une prise en charge rapide.',
-  },
-  'zh-CN': {
-    welcome:
-      '您好 Alex。我是 Nevrossa 博士临床 AI 助理。已启用语音与文本全自动语言识别。今天有什么可以帮助您？',
-    fatigue:
-      '生理数据提示：您的 7 天 HRV 降至 48ms（基线 55ms）。<strong>临床建议：</strong>今日仅进行 50 分钟 2 区慢跑（心率 138-148 bpm），注意电解质补充。',
-    knee:
-      '膝痛评估：疑似髂胫束综合征（ICD-10: M76.31）。建议停止下坡跑步 72 小时，并加强臀中肌训练。',
-    insurance:
-      '您的 BlueCross PPO 保险正常生效。门诊自付费用为 $37.00。',
-    labs:
-      '您的代谢指标良好（HbA1c 5.2%）。<strong>维生素 D 处于临界值 32 ng/mL</strong>，建议每日补充 2,000 IU。',
-    redFlag:
-      '<strong class="text-rose-600"><i class="fa-solid fa-triangle-exclamation mr-1"></i>紧急医疗预警:</strong><br>胸痛或呼吸急促可能提示急性心肺事件。请立即拨打急救电话（120 / 911）或前往急诊。',
-    default:
-      '我已核对您的病例记录。请告诉我您目前的具体症状或疑问。',
-  },
-  'ar-SA': {
-    welcome:
-      'مرحباً Alex. أنا الدكتورة نيفروزا للذكاء الاصطناعي الطبي. نظام الكشف التلقائي عن اللغة مفعّل بالكامل بالصوت والكتابة. كيف يمكنني مساعدتك؟',
-    fatigue:
-      'إجهادك متوافق مع البيانات: معدل تقلب نبضات القلب (HRV) انخفض إلى 48ms. <strong>العلاج:</strong> تمارين زون 2 خفيفة لمدة 50 دقيقة فقط اليوم.',
-    knee:
-      'ألم الركبة: يرجح متلازمة الشريحة الحرقفية الظنبوبية (ICD-10: M76.31). تجنب الجري على المنحدرات لمدة 72 ساعة.',
-    insurance:
-      'تأمين BlueCross PPO الخاص بك سارٍ. الدفع المشترك للزيارة هو 37 دولاراً فقط.',
-    labs:
-      'الفحوصات الحيوية جيدة. مستوى فيتامين د عند 32 ng/mL (قريب من الحد الأدنى)، ينصح بمكمل يومي.',
-    redFlag:
-      '<strong class="text-rose-600"><i class="fa-solid fa-triangle-exclamation mr-1"></i>طوارئ طبية حرجة:</strong><br>ألم حاد في الصدر أو ضيق في التنفس يستدعي التدخل الفوري. اتصل بالإسعاف (997 / 911) حالاً.',
-    default:
-      'لقد اطلعت على سجلك الطبي. يرجى توضيح الأعراض بدقة لمساعدتك.',
-  },
+const MAX_MESSAGE_LENGTH = 1000;
+const MAX_HISTORY_MESSAGES = 10;
+// The server stops the model call after 20s; this is a backstop so the typing
+// indicator always clears even if the connection itself stalls.
+const CLIENT_TIMEOUT_MS = 25_000;
+const DISCLAIMER =
+  'AI assistant. Not a substitute for a doctor. In an emergency, call your local emergency number.';
+// Shown when the microphone cannot be used, for any reason. Voice input is a
+// convenience only and must never block typing.
+const MIC_UNAVAILABLE = 'Microphone is not available. You can type your message instead.';
+
+const LANGUAGES = [
+  { code: 'auto', label: 'Auto-detect', native: 'Auto', speech: null, dir: 'ltr' },
+  { code: 'ur', label: 'Urdu', native: 'اردو', speech: 'ur-PK', dir: 'rtl' },
+  { code: 'hi', label: 'Hindi', native: 'हिन्दी', speech: 'hi-IN', dir: 'ltr' },
+  { code: 'de', label: 'German', native: 'Deutsch', speech: 'de-DE', dir: 'ltr' },
+  { code: 'pa', label: 'Punjabi', native: 'ਪੰਜਾਬੀ', speech: 'pa-IN', dir: 'ltr' },
+  { code: 'en', label: 'English', native: 'English', speech: 'en-US', dir: 'ltr' },
+];
+
+const WELCOME_MESSAGE = {
+  id: 'msg-welcome',
+  sender: 'ai',
+  isWelcome: true,
+  canSpeak: false,
+  lang: 'en',
+  text:
+    "Hello — I'm the Nevrossa AI health information assistant. Ask me general health questions in English, Urdu, Hindi, German, or Punjabi and I'll reply in your language. I can't diagnose conditions or prescribe medicine, and this demo must not be used for real patient information.",
 };
 
-// Language Metadata Table
-const LANGUAGE_META = {
-  'ur-PK': { name: 'Urdu', native: 'اردو', flag: '🇵🇰', dir: 'rtl', voiceLang: 'ur-PK' },
-  'hi-IN': { name: 'Hindi', native: 'हिन्दी', flag: '🇮🇳', dir: 'ltr', voiceLang: 'hi-IN' },
-  'de-DE': { name: 'German', native: 'Deutsch', flag: '🇩🇪', dir: 'ltr', voiceLang: 'de-DE' },
-  'en-US': { name: 'English', native: 'English', flag: '🇺🇸', dir: 'ltr', voiceLang: 'en-US' },
-  'es-ES': { name: 'Spanish', native: 'Español', flag: '🇪🇸', dir: 'ltr', voiceLang: 'es-ES' },
-  'fr-FR': { name: 'French', native: 'Français', flag: '🇫🇷', dir: 'ltr', voiceLang: 'fr-FR' },
-  'zh-CN': { name: 'Chinese', native: '中文', flag: '🇨🇳', dir: 'ltr', voiceLang: 'zh-CN' },
-  'ar-SA': { name: 'Arabic', native: 'العربية', flag: '🇸🇦', dir: 'rtl', voiceLang: 'ar-SA' },
-};
-
-/**
- * Robust Neural Automatic Language Detector
- * Analyzes Unicode scripts, n-grams, and clinical vocabulary without needing any manual language buttons
- */
+/** Small client-side detector so the UI can set text direction before replying. */
 export function autoDetectLanguage(text) {
-  if (!text || typeof text !== 'string') return 'en-US';
-  const t = text.trim();
-  const lower = t.toLowerCase();
-
-  // 1. Urdu (Arabic script with Urdu-specific phonemes or typical Urdu clinical phrasing)
-  if (/[\u0600-\u06FF]/.test(t)) {
-    if (
-      /[ٹڈڑںےھچپگ]/.test(t) ||
-      /تھک|گھٹن|درد|کیا|کیسے|ہوں|ہے|نہیں|والا|آپ|مجھے|علاج|نسخہ|سینے|سانس|کمزوری|بخار|دوائی/.test(t)
-    ) {
-      return 'ur-PK';
-    }
-    // Arabic script without specific Urdu indicators
-    return 'ar-SA';
-  }
-
-  // 2. Hindi (Devanagari script)
-  if (/[\u0900-\u097F]/.test(t)) {
-    return 'hi-IN';
-  }
-
-  // 3. Chinese (Hanzi)
-  if (/[\u4E00-\u9FFF]/.test(t)) {
-    return 'zh-CN';
-  }
-
-  // 4. German (Umlauts & typical medical/grammatical German vocabulary)
+  if (!text || typeof text !== 'string') return 'en';
+  if (/[\u0600-\u06FF]/.test(text)) return 'ur';
+  if (/[\u0A00-\u0A7F]/.test(text)) return 'pa';
+  if (/[\u0900-\u097F]/.test(text)) return 'hi';
   if (
-    /[äöüß]/.test(lower) ||
-    /\b(ich|habe|schmerz|schmerzen|knie|müde|erschöpft|behandlung|arzt|klinik|krankenhaus|wie|geht|nicht|mein|meine|atemnot|brustschmerz|versicherung|zuzahlung|befund|blutbild)\b/i.test(lower)
+    /[äöüß]/i.test(text) ||
+    /\b(ich|habe|schmerz|schmerzen|arzt|nicht|mein|meine|atemnot)\b/i.test(text)
   ) {
-    return 'de-DE';
+    return 'de';
   }
-
-  // 5. Spanish (Inverted punctuation, accents, or Spanish clinical terms)
   if (
-    /[¿¡ñáéíóú]/.test(lower) ||
-    /\b(dolor|rodilla|fatiga|cansado|pecho|seguro|copago|medico|doctor|tengo|como|hacer|siento|salud|espalda|respirar|farmacia)\b/i.test(lower)
+    /\b(dard|ghutne|thakan|bukhar|dawa|ilaj|mera|meri|mujhe|kya|kaise|hai|nahi|seene|saans|tabiyat)\b/i.test(
+      text
+    )
   ) {
-    return 'es-ES';
+    return 'ur';
   }
-
-  // 6. French (Accented characters & French terms)
-  if (
-    /[àâçèêëîïôûù]/.test(lower) ||
-    /\b(douleur|genou|fatigue|medecin|hopital|assurance|sante|je|suis|mal|que|faire|coeur|souffle|ordonnance)\b/i.test(lower)
-  ) {
-    return 'fr-FR';
-  }
-
-  // 7. Romanized Urdu / Hindi (e.g., "mujhe ghutne me dard hai", "bahut thakan ho rahi hai")
-  if (
-    /\b(dard|ghutne|thakan|bukhar|dawa|ilaj|mera|meri|mujhe|kya|kese|kaise|hai|hain|nhi|nahi|seene|saans|tabiyat|kamzori)\b/i.test(lower)
-  ) {
-    return 'ur-PK';
-  }
-
-  return 'en-US';
+  return 'en';
 }
 
-export default function DrNevrossaChat({
-  isOpen,
-  setIsOpen,
-  externalQuery,
-  onShowToast,
-}) {
-  const [messages, setMessages] = useState([]);
+function languageMeta(code) {
+  return LANGUAGES.find((lang) => lang.code === code) || LANGUAGES[0];
+}
+
+/** Last 10 real turns (welcome and error bubbles excluded). */
+function buildHistory(messages) {
+  return messages
+    .filter((m) => !m.isWelcome && !m.isError && (m.sender === 'user' || m.sender === 'ai'))
+    .slice(-MAX_HISTORY_MESSAGES)
+    .map((m) => ({ role: m.sender === 'user' ? 'user' : 'model', text: m.text }));
+}
+
+function speechSupported() {
+  return typeof window !== 'undefined' && 'speechSynthesis' in window;
+}
+
+function findVoice(voices, speechCode) {
+  if (!speechCode || !voices.length) return null;
+  const prefix = speechCode.split('-')[0].toLowerCase();
+  return (
+    voices.find((v) => v.lang?.toLowerCase() === speechCode.toLowerCase()) ||
+    voices.find((v) => v.lang?.toLowerCase().startsWith(prefix)) ||
+    null
+  );
+}
+
+export default function DrNevrossaChat({ isOpen, setIsOpen, externalQuery, onShowToast }) {
+  const [messages, setMessages] = useState([WELCOME_MESSAGE]);
   const [inputVal, setInputVal] = useState('');
-  const [detectedLang, setDetectedLang] = useState('en-US');
-  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [language, setLanguage] = useState('auto');
+  const [resolvedLang, setResolvedLang] = useState('en');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState(null);
+  const [voiceNotice, setVoiceNotice] = useState(null);
+  // Read-aloud is opt-in: nothing is spoken until the user turns the speaker on.
+  const [voiceEnabled, setVoiceEnabled] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
-  const [availableVoices, setAvailableVoices] = useState([]);
+  const [voices, setVoices] = useState([]);
 
   const messagesEndRef = useRef(null);
   const recognitionRef = useRef(null);
+  const speakingRef = useRef(false);
+  // Synchronous in-flight lock. The `pending` state only flips on the next
+  // render, so a double click (or a re-fired effect) could otherwise start a
+  // second request and append a second reply.
+  const sendingRef = useRef(false);
+  // Mirrors `voiceEnabled` so a reply that finishes after the user toggles the
+  // speaker reads the current setting, not the one captured at send time.
+  const voiceEnabledRef = useRef(false);
+  // The last query received from another part of the app. App keeps it in state,
+  // so without this guard a remount (or StrictMode double effect) re-sends it.
+  const handledQueryRef = useRef(null);
 
-  // Initialize Speech Synthesis Voices
+  // Load OS/browser voices (Chrome populates them asynchronously).
   useEffect(() => {
-    if ('speechSynthesis' in window) {
-      const updateVoices = () => {
-        const v = window.speechSynthesis.getVoices();
-        if (v && v.length > 0) setAvailableVoices(v);
-      };
-      updateVoices();
-      window.speechSynthesis.onvoiceschanged = updateVoices;
-    }
+    if (!speechSupported()) return undefined;
+    const updateVoices = () => {
+      const list = window.speechSynthesis.getVoices?.() || [];
+      if (list.length) setVoices(list);
+    };
+    updateVoices();
+    window.speechSynthesis.onvoiceschanged = updateVoices;
+    return () => {
+      window.speechSynthesis.onvoiceschanged = null;
+    };
   }, []);
 
-  const scrollToBottom = () => {
+  // Release pending speech on unmount.
+  useEffect(
+    () => () => {
+      if (speechSupported()) window.speechSynthesis.cancel();
+    },
+    []
+  );
+
+  useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
+  }, [messages, pending]);
 
-  useEffect(() => {
-    scrollToBottom();
-  }, [messages]);
+  const activeLang = language === 'auto' ? resolvedLang : language;
+  const activeMeta = languageMeta(activeLang);
+  const isRtl = activeMeta.dir === 'rtl';
 
-  // Initial welcome message (auto-detects with initial English, updates gracefully if user speaks)
-  useEffect(() => {
-    const pack = KNOWLEDGE_RESPONSES[detectedLang] || KNOWLEDGE_RESPONSES['en-US'];
-    setMessages([
-      {
-        id: 'msg-welcome',
-        sender: 'ai',
-        text: pack.welcome,
-        canSpeak: true,
-        lang: detectedLang,
-      },
-    ]);
-  }, []);
+  /** True when the OS/browser has an installed voice for `speechCode`. */
+  const hasVoice = (speechCode) =>
+    speechSupported() && Boolean(findVoice(window.speechSynthesis.getVoices?.() || voices, speechCode));
 
-  // Handle external queries
-  useEffect(() => {
-    if (externalQuery) {
-      if (!isOpen) setIsOpen(true);
-      sendMessage(externalQuery);
-    }
-  }, [externalQuery]);
+  /**
+   * Reads a reply aloud with an installed OS/browser voice.
+   *
+   * - Automatic replies only speak when the speaker button is on.
+   * - The per-message "Speak" button passes `force` because that is an explicit
+   *   request, even while read-aloud is muted.
+   * - If no voice exists for the reply language we skip silently: the reply is
+   *   always available as text.
+   */
+  const speakText = (text, langCode, { force = false } = {}) => {
+    if (!force && !voiceEnabledRef.current) return;
+    if (!speechSupported()) return;
 
-  // Voice API: Speech Synthesis with Automatic Voice Selection
-  const speakText = (text, targetLang) => {
-    if (!('speechSynthesis' in window) || !voiceEnabled) return;
+    const target = languageMeta(langCode || activeLang);
+    const speechCode = target.speech || 'en-US';
+
+    const clean = String(text)
+      .replace(/[*_#>`]/g, '')
+      .trim();
+    if (!clean) return;
+
+    const voice = findVoice(window.speechSynthesis.getVoices?.() || voices, speechCode);
+    if (!voice) return;
+
     window.speechSynthesis.cancel();
 
-    const langCode = targetLang || detectedLang;
-    const clean = text.replace(/<[^>]*>/g, '').replace(/&[^;]+;/g, ' ');
-    const utter = new SpeechSynthesisUtterance(clean);
+    const utterance = new SpeechSynthesisUtterance(clean);
+    utterance.lang = speechCode;
+    utterance.voice = voice;
+    utterance.rate = 1;
+    utterance.pitch = 1;
+    utterance.onstart = () => {
+      speakingRef.current = true;
+      setIsSpeaking(true);
+    };
+    utterance.onend = () => {
+      speakingRef.current = false;
+      setIsSpeaking(false);
+    };
+    utterance.onerror = () => {
+      speakingRef.current = false;
+      setIsSpeaking(false);
+    };
 
-    utter.lang = langCode;
-    utter.rate = 1.0;
-    utter.pitch = 1.0;
-
-    // Pick best matching native voice from OS
-    if (availableVoices.length > 0) {
-      const prefix = langCode.split('-')[0].toLowerCase();
-      const matchedVoice = availableVoices.find(
-        (v) => v.lang.toLowerCase() === langCode.toLowerCase() || v.lang.toLowerCase().startsWith(prefix)
-      );
-      if (matchedVoice) {
-        utter.voice = matchedVoice;
-      }
-    }
-
-    utter.onstart = () => setIsSpeaking(true);
-    utter.onend = () => setIsSpeaking(false);
-    utter.onerror = () => setIsSpeaking(false);
-
-    window.speechSynthesis.speak(utter);
+    // Chrome occasionally ignores `speak` when it follows `cancel` in the same
+    // tick, so start on the next turn.
+    window.setTimeout(() => window.speechSynthesis.speak(utterance), 50);
   };
 
   const stopSpeaking = () => {
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      setIsSpeaking(false);
-    }
+    if (speechSupported()) window.speechSynthesis.cancel();
+    speakingRef.current = false;
+    setIsSpeaking(false);
   };
 
-  const resolveAIResponse = (query, currentLang) => {
-    const q = query.toLowerCase();
-    const pack = KNOWLEDGE_RESPONSES[currentLang] || KNOWLEDGE_RESPONSES['en-US'];
+  const sendMessage = async (rawText) => {
+    const text = (rawText ?? inputVal).trim();
+    // `pending` is state and lags a render behind; `sendingRef` closes the window
+    // where a double click or a re-fired effect starts a second request.
+    if (!text || pending || sendingRef.current) return;
 
-    // Red flag emergency trigger across languages
-    if (
-      q.includes('chest pain') ||
-      q.includes('short of breath') ||
-      q.includes('collapse') ||
-      q.includes('faint') ||
-      q.includes('سینے میں درد') ||
-      q.includes('سانس پھول') ||
-      q.includes('बेहोश') ||
-      q.includes('छाती में दर्द') ||
-      q.includes('brustschmerz') ||
-      q.includes('atemnot') ||
-      q.includes('dolor de pecho')
-    ) {
-      return pack.redFlag || KNOWLEDGE_RESPONSES['en-US'].redFlag;
-    }
-
-    if (
-      q.includes('fatigue') ||
-      q.includes('tired') ||
-      q.includes('exhaust') ||
-      q.includes('thak') ||
-      q.includes('تھک') ||
-      q.includes('थकान') ||
-      q.includes('müde') ||
-      q.includes('erschöpft') ||
-      q.includes('fatiga') ||
-      q.includes('cansad')
-    ) {
-      return pack.fatigue;
-    }
-
-    if (
-      q.includes('knee') ||
-      q.includes('shin') ||
-      q.includes('pain') ||
-      q.includes('hurt') ||
-      q.includes('درد') ||
-      q.includes('گھٹن') ||
-      q.includes('दर्द') ||
-      q.includes('घुटने') ||
-      q.includes('knie') ||
-      q.includes('rodilla') ||
-      q.includes('genou')
-    ) {
-      return pack.knee;
-    }
-
-    if (
-      q.includes('insurance') ||
-      q.includes('claim') ||
-      q.includes('copay') ||
-      q.includes('deductible') ||
-      q.includes('انشورنس') ||
-      q.includes('کوپے') ||
-      q.includes('बीमा') ||
-      q.includes('versicherung') ||
-      q.includes('seguro')
-    ) {
-      return pack.insurance;
-    }
-
-    if (
-      q.includes('lab') ||
-      q.includes('blood') ||
-      q.includes('vitamin') ||
-      q.includes('ferritin') ||
-      q.includes('cholesterol') ||
-      q.includes('ٹیسٹ') ||
-      q.includes('خون') ||
-      q.includes('रक्त') ||
-      q.includes('blut')
-    ) {
-      return pack.labs;
-    }
-
-    return pack.default;
-  };
-
-  const sendMessage = (textToSend) => {
-    const text = (textToSend || inputVal).trim();
-    if (!text) return;
-    setInputVal('');
-
-    // Automatically detect language from the user's spoken or typed prompt
-    const detected = autoDetectLanguage(text);
-    setDetectedLang(detected);
-
-    const userMsgId = `user-${Date.now()}`;
-    const aiMsgId = `ai-${Date.now() + 1}`;
-
-    const newMsgs = [
-      ...messages,
-      { id: userMsgId, sender: 'user', text, lang: detected },
-    ];
-    setMessages(newMsgs);
-
-    // Fast AI reaction in the detected language
-    setTimeout(() => {
-      const reply = resolveAIResponse(text, detected);
-      setMessages((prev) => [
-        ...prev,
-        { id: aiMsgId, sender: 'ai', text: reply, canSpeak: true, lang: detected },
-      ]);
-      if (voiceEnabled) {
-        speakText(reply, detected);
-      }
-    }, 120);
-  };
-
-  // Voice API: Speech Recognition with Live Automatic Language Detection
-  const toggleSpeechRecognition = () => {
-    if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
-      onShowToast?.('Speech recognition requires Chrome, Edge, or Safari.', 'error');
+    if (text.length > MAX_MESSAGE_LENGTH) {
+      setError(`Messages are limited to ${MAX_MESSAGE_LENGTH} characters. Please shorten it.`);
       return;
     }
 
-    if (isListening) {
-      if (recognitionRef.current) recognitionRef.current.stop();
-      setIsListening(false);
-      return;
-    }
+    sendingRef.current = true;
 
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    const recognition = new SR();
+    const history = buildHistory(messages);
+    const guessed = autoDetectLanguage(text);
+    if (language === 'auto') setResolvedLang(guessed);
 
-    // Use current detected language or browser's language hint
-    recognition.lang = detectedLang || navigator.language || 'en-US';
-    recognition.interimResults = true;
-    recognition.continuous = false;
-
-    recognition.onstart = () => {
-      setIsListening(true);
-      onShowToast?.('Voice Engine active. Speak naturally in any language...', 'info');
+    const userMessage = {
+      id: `user-${Date.now()}`,
+      sender: 'user',
+      text,
+      lang: guessed,
     };
 
-    recognition.onresult = (e) => {
-      let finalTranscript = '';
-      for (let i = e.resultIndex; i < e.results.length; ++i) {
-        if (e.results[i].isFinal) {
-          finalTranscript += e.results[i][0].transcript;
-        } else {
-          setInputVal(e.results[i][0].transcript);
+    setMessages((prev) => addUserMessage(prev, userMessage));
+    setInputVal('');
+    setError(null);
+    setVoiceNotice(null);
+    setPending(true);
+
+    const aiId = `ai-${Date.now() + 1}-reply`;
+    let replyLang = language === 'auto' ? guessed : language;
+    let replyText = '';
+    let replyRedFlag = false;
+    let replied = false;
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), CLIENT_TIMEOUT_MS);
+
+    try {
+      const response = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: text, language, history }),
+        signal: controller.signal,
+      });
+
+      if (response.status === 401) {
+        throw new Error('Your session has expired. Please sign in again to use the assistant.');
+      }
+      if (!response.ok) {
+        const data = await response.json().catch(() => null);
+        throw new Error(data?.error || 'The assistant could not answer right now. Please try again.');
+      }
+      if (!response.body) {
+        throw new Error('Your browser could not read the streaming reply. Please try again.');
+      }
+
+      // One reply id for the whole stream: the first delta creates the bubble,
+      // every later delta extends it. No second assistant bubble can appear.
+      const appendDelta = (delta) => {
+        replyText += delta;
+        replied = true;
+        setMessages((prev) =>
+          applyAssistantDelta(prev, {
+            id: aiId,
+            text: delta,
+            lang: replyLang,
+            redFlag: replyRedFlag,
+          })
+        );
+      };
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      const handleLine = (line) => {
+        const trimmed = line.trim();
+        if (!trimmed) return;
+        let event;
+        try {
+          event = JSON.parse(trimmed);
+        } catch {
+          return;
+        }
+        if (event.type === 'meta') {
+          replyLang = event.language || replyLang;
+          replyRedFlag = Boolean(event.redFlag);
+          setResolvedLang(replyLang);
+        } else if (event.type === 'delta' && typeof event.text === 'string') {
+          appendDelta(event.text);
+        } else if (event.type === 'error') {
+          setError(event.message || 'The assistant could not answer right now. Please try again.');
+        }
+      };
+
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let newline = buffer.indexOf('\n');
+        while (newline >= 0) {
+          handleLine(buffer.slice(0, newline));
+          buffer = buffer.slice(newline + 1);
+          newline = buffer.indexOf('\n');
         }
       }
-
-      if (finalTranscript) {
-        // Auto-detect language immediately from voice transcript
-        const detected = autoDetectLanguage(finalTranscript);
-        setDetectedLang(detected);
-        sendMessage(finalTranscript);
+      if (buffer.trim()) handleLine(buffer);
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        setError(
+          'The assistant took too long to answer, so the request was stopped. Please try again.'
+        );
+      } else {
+        setError(err?.message || 'Something went wrong. Please try again.');
       }
-    };
-
-    recognition.onerror = (e) => {
-      setIsListening(false);
-      if (e.error !== 'no-speech') {
-        onShowToast?.(`Microphone note: ${e.error}`, 'info');
+    } finally {
+      clearTimeout(timeoutId);
+      sendingRef.current = false;
+      setPending(false);
+      if (replied && replyText) {
+        speakText(replyText, replyLang);
       }
-    };
+    }
+  };
 
-    recognition.onend = () => {
+  // Queries sent from elsewhere in the app (e.g. "Ask AI" buttons). App keeps
+  // the last query in state, so guard against replaying it on a re-render, a
+  // remount, or a StrictMode double effect.
+  useEffect(() => {
+    if (!externalQuery || handledQueryRef.current === externalQuery) return;
+    handledQueryRef.current = externalQuery;
+    setIsOpen(true);
+    sendMessage(externalQuery);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalQuery]);
+
+  const toggleSpeechRecognition = () => {
+    if (isListening) {
+      recognitionRef.current?.stop();
       setIsListening(false);
-    };
+      return;
+    }
 
-    recognitionRef.current = recognition;
-    recognition.start();
+    // Microphone access is requested here, on the user's press, and nowhere else:
+    // opening the chat must never prompt for the mic.
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) {
+      setVoiceNotice(MIC_UNAVAILABLE);
+      onShowToast?.(MIC_UNAVAILABLE, 'info');
+      return;
+    }
+
+    const speechCode =
+      (language !== 'auto' ? activeMeta.speech : null) || navigator.language || 'en-US';
+
+    try {
+      const recognition = new Recognition();
+      recognition.lang = speechCode;
+      recognition.interimResults = true;
+      recognition.continuous = false;
+      recognition.maxAlternatives = 1;
+
+      recognition.onstart = () => {
+        setIsListening(true);
+        setVoiceNotice(null);
+      };
+
+      recognition.onresult = (event) => {
+        let interim = '';
+        let finalTranscript = '';
+        for (let i = event.resultIndex; i < event.results.length; i += 1) {
+          const transcript = event.results[i][0]?.transcript || '';
+          if (event.results[i].isFinal) finalTranscript += transcript;
+          else interim += transcript;
+        }
+        if (finalTranscript.trim()) {
+          // Stop first so a trailing result cannot trigger a second send.
+          recognitionRef.current?.stop();
+          sendMessage(finalTranscript.trim());
+        } else if (interim) {
+          setInputVal(interim);
+        }
+      };
+
+      recognition.onerror = (event) => {
+        setIsListening(false);
+        // Nothing was said, or the user stopped it: no message needed.
+        if (event.error === 'no-speech' || event.error === 'aborted') return;
+        // Denied permission, no microphone, or no speech support for this
+        // language: every case degrades to the same friendly note. The text
+        // input is untouched and keeps working.
+        setVoiceNotice(MIC_UNAVAILABLE);
+      };
+
+      recognition.onend = () => setIsListening(false);
+
+      recognitionRef.current = recognition;
+      // May throw if the browser has no speech service; voice is optional.
+      recognition.start();
+    } catch {
+      setVoiceNotice(MIC_UNAVAILABLE);
+      setIsListening(false);
+    }
   };
 
   const toggleVoiceSpeech = () => {
     const next = !voiceEnabled;
+    voiceEnabledRef.current = next;
     setVoiceEnabled(next);
-    if (!next) {
-      stopSpeaking();
-    }
-    onShowToast?.(next ? 'Voice Speech Synthesis enabled' : 'Voice audio muted', 'info');
+    if (!next) stopSpeaking();
+    onShowToast?.(next ? 'Read-aloud enabled' : 'Read-aloud muted', 'info');
   };
 
   const clearChat = () => {
     stopSpeaking();
-    const pack = KNOWLEDGE_RESPONSES[detectedLang] || KNOWLEDGE_RESPONSES['en-US'];
-    setMessages([
-      { id: 'msg-welcome', sender: 'ai', text: pack.welcome, canSpeak: true, lang: detectedLang },
-    ]);
-    onShowToast?.('Chat transcript cleared', 'info');
+    setMessages([WELCOME_MESSAGE]);
+    setError(null);
+    setVoiceNotice(null);
   };
 
-  const currentMeta = LANGUAGE_META[detectedLang] || LANGUAGE_META['en-US'];
-  const isRtl = currentMeta.dir === 'rtl';
+  const handleLanguageChange = (event) => {
+    const next = event.target.value;
+    setLanguage(next);
+    if (next !== 'auto') setResolvedLang(next);
+    setVoiceNotice(null);
+  };
 
   return (
     <>
-      {/* Floating Action Button */}
       <button
+        type="button"
         className="chat-fab"
         onClick={() => setIsOpen(!isOpen)}
-        title="Open Voice Clinical AI Agent"
-        aria-label="Open Clinical AI Assistant"
+        title="Open health assistant"
+        aria-label="Open AI health assistant"
       >
         <i className={isOpen ? 'fa-solid fa-xmark' : 'fa-solid fa-user-doctor'} />
       </button>
 
-      {/* Floating Chat Window */}
       {isOpen && (
-        <div className="chat-window">
+        <div className="chat-window" aria-label="AI health assistant">
           {/* Header */}
           <div className="chat-header">
             <div className="flex items-center justify-between mb-2">
@@ -528,60 +452,75 @@ export default function DrNevrossaChat({
                     <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                   </h3>
                   <p className="text-[10px] text-teal-300 font-medium">
-                    Multilingual Voice Intelligence
+                    Gemini health information assistant
                   </p>
                 </div>
               </div>
               <div className="flex items-center gap-1">
                 {isSpeaking && (
                   <button
+                    type="button"
                     onClick={stopSpeaking}
                     className="text-amber-300 hover:text-white p-1 text-xs"
-                    title="Stop Voice Playback"
+                    title="Stop voice playback"
                   >
                     <i className="fa-solid fa-circle-stop" />
                   </button>
                 )}
                 <button
+                  type="button"
                   onClick={clearChat}
                   className="text-white/70 hover:text-white p-1"
-                  title="Clear Chat"
+                  title="Clear chat"
                 >
                   <i className="fa-solid fa-rotate-right text-xs" />
                 </button>
                 <button
+                  type="button"
                   onClick={() => setIsOpen(false)}
                   className="text-white/70 hover:text-white p-1"
+                  aria-label="Close chat"
                 >
                   <i className="fa-solid fa-xmark text-sm" />
                 </button>
               </div>
             </div>
 
-            {/* AUTOMATIC LANGUAGE DETECTION BADGE (Zero manual buttons!) */}
-            <div className="flex items-center justify-between bg-black/25 px-2.5 py-1.5 rounded-xl border border-white/10 text-[11px] text-slate-200">
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-teal-400 animate-ping" />
-                <span className="text-slate-300 font-medium">Auto-Detect:</span>
-                <span className="font-bold text-white flex items-center gap-1 bg-white/10 px-2 py-0.5 rounded-full font-sans">
-                  <span>{currentMeta.flag}</span>
-                  <span>{currentMeta.name}</span>
-                  <span className="text-[10px] text-teal-300">({currentMeta.native})</span>
-                </span>
-              </div>
-              <span className="font-mono text-[10px] text-teal-400 flex items-center gap-1">
-                <i className="fa-solid fa-microphone-lines text-xs" />
-                Voice API
-              </span>
+            <div className="flex items-center justify-between gap-2 bg-black/25 px-2.5 py-2 rounded-xl border border-white/10">
+              <label htmlFor="chat-language" className="text-[11px] text-slate-300 font-medium">
+                Reply language
+              </label>
+              <select
+                id="chat-language"
+                value={language}
+                onChange={handleLanguageChange}
+                className="chat-select"
+              >
+                {LANGUAGES.map((lang) => (
+                  <option key={lang.code} value={lang.code}>
+                    {lang.label}
+                    {lang.code !== 'auto' ? ` — ${lang.native}` : ''}
+                  </option>
+                ))}
+              </select>
             </div>
+
+            {language === 'auto' && (
+              <p className="mt-2 text-[10px] text-teal-200/90 font-medium flex items-center gap-1.5">
+                <i className="fa-solid fa-language" />
+                Auto-detected: {activeMeta.label}
+              </p>
+            )}
           </div>
 
-          {/* Messages List */}
-          <div className="chat-messages">
+          {/* Messages */}
+          <div className="chat-messages" aria-live="polite">
             {messages.map((m) => {
-              const msgMeta = LANGUAGE_META[m.lang || detectedLang] || currentMeta;
+              const msgMeta = languageMeta(m.lang || activeLang);
               const msgIsRtl = msgMeta.dir === 'rtl';
-
+              // Only offer to read a reply aloud when the OS really has a voice
+              // for its language; otherwise the bubble is text only.
+              const canSpeakHere = Boolean(m.canSpeak && m.text) && hasVoice(msgMeta.speech);
               return (
                 <div key={m.id} className={`message ${m.sender}`}>
                   {m.sender === 'ai' && (
@@ -590,22 +529,29 @@ export default function DrNevrossaChat({
                     </div>
                   )}
                   <div
-                    className="message-bubble"
+                    className={`message-bubble${m.redFlag ? ' emergency' : ''}`}
                     dir={msgIsRtl ? 'rtl' : 'ltr'}
                   >
-                    <div dangerouslySetInnerHTML={{ __html: m.text }} />
+                    <div className="whitespace-pre-wrap break-words">{m.text}</div>
 
-                    {m.canSpeak && (
+                    {m.redFlag && (
+                      <p className="mt-2 text-[11px] font-semibold text-rose-700">
+                        Emergency guidance — contact local emergency services now.
+                      </p>
+                    )}
+
+                    {canSpeakHere && (
                       <div className="flex items-center gap-2 mt-2 pt-1 border-t border-slate-100">
                         <button
-                          onClick={() => speakText(m.text, m.lang || detectedLang)}
-                          className="inline-flex items-center gap-1.5 text-[11px] text-teal-600 hover:text-teal-700 font-bold hover:underline"
+                          type="button"
+                          onClick={() => speakText(m.text, m.lang || activeLang, { force: true })}
+                          className="inline-flex items-center gap-1.5 text-[11px] text-teal-700 hover:text-teal-800 font-bold hover:underline"
                         >
                           <i className="fa-solid fa-volume-high text-xs" />
-                          <span>Speak ({msgMeta.name})</span>
+                          <span>Speak ({msgMeta.label})</span>
                         </button>
                         {isSpeaking && (
-                          <span className="text-[10px] text-teal-500 font-medium animate-pulse flex items-center gap-1">
+                          <span className="text-[10px] text-teal-600 font-medium flex items-center gap-1">
                             <i className="fa-solid fa-waveform" /> Playing
                           </span>
                         )}
@@ -615,67 +561,104 @@ export default function DrNevrossaChat({
                 </div>
               );
             })}
+
+            {pending && (
+              <div className="message ai" aria-label="Assistant is typing">
+                <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-blue-600 to-teal-400 text-white flex items-center justify-center text-xs flex-shrink-0 mt-1 shadow-sm">
+                  <i className="fa-solid fa-user-doctor" />
+                </div>
+                <div className="message-bubble flex items-center gap-1.5">
+                  <span className="typing-dot" />
+                  <span className="typing-dot" style={{ animationDelay: '0.15s' }} />
+                  <span className="typing-dot" style={{ animationDelay: '0.3s' }} />
+                  <span className="text-[11px] text-slate-500 ml-1">Assistant is typing…</span>
+                </div>
+              </div>
+            )}
+
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Voice Listening Wave Indicator */}
           {isListening && (
             <div className="bg-gradient-to-r from-rose-500/10 via-teal-500/10 to-blue-500/10 border-t border-rose-300/40 p-2 text-center text-xs text-rose-700 font-bold flex items-center justify-center gap-2 animate-pulse">
               <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping" />
-              <span>Listening to voice... Auto-detecting speech in real time</span>
+              <span>Listening… speak now</span>
             </div>
           )}
 
-          {/* Input Area with Full Voice APIs */}
+          {/* Input */}
           <div className="chat-input-area">
-            <div className="flex items-center gap-2 bg-slate-100 rounded-xl px-2.5 py-1.5 border border-slate-200 focus-within:border-blue-500 focus-within:bg-white transition">
-              {/* Voice Input Microphone */}
+            {error && (
+              <div className="mb-2 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-[11px] text-rose-700">
+                <i className="fa-solid fa-circle-exclamation mt-0.5" />
+                <span className="flex-1">{error}</span>
+                <button
+                  type="button"
+                  onClick={() => setError(null)}
+                  className="text-rose-500 hover:text-rose-700"
+                  aria-label="Dismiss error"
+                >
+                  <i className="fa-solid fa-xmark" />
+                </button>
+              </div>
+            )}
+
+            {voiceNotice && (
+              <div className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-800">
+                {voiceNotice}
+              </div>
+            )}
+
+            <div className="flex items-end gap-2 bg-slate-100 rounded-xl px-2.5 py-1.5 border border-slate-200 focus-within:border-blue-500 focus-within:bg-white transition">
               <button
                 type="button"
                 onClick={toggleSpeechRecognition}
-                className={`voice-btn ${isListening ? 'listening bg-rose-500 text-white shadow-lg animate-pulse' : 'text-slate-600 hover:text-teal-600'}`}
-                title={isListening ? 'Click to stop listening' : 'Speak in any language (Voice API)'}
+                className={`voice-btn ${isListening ? 'listening' : ''}`}
+                title={isListening ? 'Stop listening' : 'Speak your question'}
+                aria-label={isListening ? 'Stop voice input' : 'Start voice input'}
               >
                 <i className={`fa-solid ${isListening ? 'fa-microphone-slash' : 'fa-microphone'}`} />
               </button>
 
-              <input
-                type="text"
+              <textarea
                 value={inputVal}
-                onChange={(e) => {
-                  setInputVal(e.target.value);
-                  // Real-time detection while typing
-                  if (e.target.value.trim().length >= 2) {
-                    const d = autoDetectLanguage(e.target.value);
-                    if (d !== detectedLang) setDetectedLang(d);
+                onChange={(e) => setInputVal(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    sendMessage();
                   }
                 }}
-                onKeyDown={(e) => e.key === 'Enter' && sendMessage()}
-                placeholder="Speak via mic or type in Urdu, Hindi, German, English..."
-                className="bg-transparent flex-1 text-xs focus:outline-none py-1"
+                rows={1}
+                maxLength={MAX_MESSAGE_LENGTH}
+                placeholder="Type your health question…"
+                className="bg-transparent flex-1 text-xs focus:outline-none py-2 resize-none max-h-24"
                 dir={isRtl ? 'rtl' : 'ltr'}
+                aria-label="Your message"
               />
 
-              {/* Text-to-Speech Toggle */}
               <button
                 type="button"
                 onClick={toggleVoiceSpeech}
-                className={`voice-btn ${voiceEnabled ? 'text-teal-600' : 'text-slate-400'}`}
-                title={voiceEnabled ? 'Voice read-aloud active' : 'Voice read-aloud muted'}
+                className="voice-btn"
+                title={voiceEnabled ? 'Read replies aloud' : 'Read-aloud muted'}
+                aria-label={voiceEnabled ? 'Mute read-aloud' : 'Enable read-aloud'}
               >
                 <i className={voiceEnabled ? 'fa-solid fa-volume-high' : 'fa-solid fa-volume-xmark'} />
               </button>
 
-              {/* Send Button */}
               <button
                 type="button"
                 onClick={() => sendMessage()}
-                className="w-8 h-8 rounded-lg bg-gradient-to-r from-blue-600 to-teal-500 text-white flex items-center justify-center hover:opacity-90 transition flex-shrink-0 shadow-sm"
-                title="Send clinical prompt"
+                disabled={pending || !inputVal.trim()}
+                className="w-8 h-8 rounded-lg bg-gradient-to-r from-blue-600 to-teal-500 text-white flex items-center justify-center hover:opacity-90 transition flex-shrink-0 shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
+                aria-label="Send message"
               >
                 <i className="fa-solid fa-paper-plane text-xs" />
               </button>
             </div>
+
+            <p className="mt-2 text-[10px] leading-snug text-slate-500">{DISCLAIMER}</p>
           </div>
         </div>
       )}

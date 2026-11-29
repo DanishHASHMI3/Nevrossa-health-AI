@@ -3,13 +3,17 @@
  * Full-stack Express server with Gemini integration, deterministic cost engine, and evaluation suite.
  */
 
+import './env.js';
 import express from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
+import { randomUUID } from 'node:crypto';
 import { GoogleGenAI } from '@google/genai';
 import {
   SYSTEM_INSTRUCTION_V2,
   RESPONSE_SCHEMA,
+  SYSTEM_INSTRUCTION_V2_SOAP,
+  SOAP_RESPONSE_SCHEMA,
+  SOAP_NOTE_LABEL,
   DISCLAIMER,
 } from './prompt.js';
 import { computeCostEstimate } from './costEngine.js';
@@ -17,14 +21,56 @@ import {
   logRun,
   getStats,
   runSafetySuite,
+  runPromptAblation,
   calculateCost,
 } from './evaluation.js';
-import { INITIAL_CLINICAL_STATE } from './clinicalData.js';
-
-dotenv.config();
-
-// In-memory clinical state copy
-let clinicalState = JSON.parse(JSON.stringify(INITIAL_CLINICAL_STATE));
+import { checkConnection } from './db.js';
+import { recordAudit } from './audit.js';
+import {
+  mapPatient,
+  mapEncounter,
+  mapClaim,
+  mapLab,
+  mapMeal,
+  mapPriorAuth,
+  patientScope,
+  getPrimaryPatient,
+  updatePatient,
+  resolveWritablePatientId,
+  listEncounters,
+  createEncounter,
+  listClaims,
+  createClaim,
+  listLabs,
+  listMeals,
+  createMeal,
+  listPriorAuthorizations,
+  createPriorAuthorization,
+} from './data.js';
+import {
+  SESSION_TTL_MS,
+  REMEMBER_TTL_MS,
+  DEMO_TTL_MS,
+  signSession,
+  sessionCookie,
+  clearedSessionCookie,
+  readSession,
+  requireAuth,
+  requireRole,
+} from './auth.js';
+import {
+  verifyCredentials,
+  getDemoUser,
+  publicUser,
+  createUser,
+  SIGNUP_ROLES,
+} from './users.js';
+import { createRateLimiter } from './rateLimit.js';
+import { createChatHandler, DEFAULT_CHAT_MODEL } from './chat.js';
+import { createTtsHandler } from './tts.js';
+import { createCodingHandler } from './coding.js';
+import { createAppealHandler } from './appeal.js';
+import adminRouter from './admin.js';
 
 // Check GEMINI_API_KEY presence
 if (!process.env.GEMINI_API_KEY) {
@@ -48,29 +94,38 @@ const ai = process.env.GEMINI_API_KEY
     })
   : null;
 
+// Only model ids that answered the 2026-11-28 live probe. gemini-3.8-flash is
+// absent (never answered) and gemini-3.1-pro-preview is absent (free-tier quota
+// is 0, every call returns 429). Re-add either once the project has quota.
 const AVAILABLE_MODELS = [
-  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', tier: 'fast', promptVersion: 'v2' },
-  { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash', tier: 'stable', promptVersion: 'v2' },
-  { id: 'gemini-3-pro', label: 'Gemini 3 Pro', tier: 'quality', promptVersion: 'v2' },
+  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', tier: 'fast', promptVersion: 'v2' },
+  { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite', tier: 'stable', promptVersion: 'v2' },
 ];
-const DEFAULT_MODEL = 'gemini-3.8-flash';
+const DEFAULT_MODEL = DEFAULT_CHAT_MODEL;
+const codingHandler = createCodingHandler({ getAi: () => ai, modelId: DEFAULT_MODEL });
+const appealHandler = createAppealHandler({ getAi: () => ai, modelId: DEFAULT_MODEL });
+
+/** Wall-clock budget for one model attempt inside a triage fallback chain. */
+const TRIAGE_ATTEMPT_TIMEOUT_MS = 6_000;
 
 /**
- * Executes Gemini call with defensive capacity fallback when upstream models experience temporary spikes
+ * Executes Gemini call with defensive capacity fallback when upstream models
+ * experience temporary spikes. Each attempt has its own abort deadline, so a
+ * stalled upstream request is cancelled instead of outliving the HTTP response.
  */
 async function generateTriageWithFallback(targetModelId, parts) {
   if (!ai) {
     throw new Error('GEMINI_API_KEY is not configured on server. Please set it in Secrets.');
   }
-  const modelChain = [targetModelId];
-  if (targetModelId === 'gemini-3.8-flash') {
-    modelChain.push('gemini-3.5-flash');
-  } else if (targetModelId === 'gemini-3-pro') {
-    modelChain.push('gemini-3.8-flash', 'gemini-3.5-flash');
-  }
+
+  const modelChain = [targetModelId, 'gemini-flash-lite-latest', 'gemini-3.1-flash-lite'].filter(
+    (model, index, list) => model && list.indexOf(model) === index
+  );
 
   let lastError = null;
   for (const modelToTry of modelChain) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TRIAGE_ATTEMPT_TIMEOUT_MS);
     try {
       const response = await ai.models.generateContent({
         model: modelToTry,
@@ -80,18 +135,27 @@ async function generateTriageWithFallback(targetModelId, parts) {
           responseMimeType: 'application/json',
           responseSchema: RESPONSE_SCHEMA,
           temperature: 0.2,
+          abortSignal: controller.signal,
+          httpOptions: { retryOptions: { attempts: 1 } },
         },
       });
       return { response, activeModelId: modelToTry };
     } catch (err) {
       lastError = err;
-      const isDemandSpike =
-        err.message?.includes('high demand') ||
-        err.message?.includes('503') ||
-        err.message?.includes('UNAVAILABLE') ||
-        err.status === 503;
-      if (!isDemandSpike) throw err;
-      console.warn(`[Nevrossa Engine] ${modelToTry} capacity spike detected, attempting ${modelChain[modelChain.indexOf(modelToTry) + 1] || 'retry'}...`);
+      const status = err?.status ?? err?.code;
+      const isFallbackWorthy =
+        controller.signal.aborted ||
+        status === 404 ||
+        status === 429 ||
+        status === 503 ||
+        (typeof status === 'number' && status >= 500) ||
+        /high demand|UNAVAILABLE|RESOURCE_EXHAUSTED|quota/i.test(String(err?.message || ''));
+      if (!isFallbackWorthy) throw err;
+      console.warn(
+        `[Nevrossa Engine] ${modelToTry} unavailable, trying next model in fallback chain.`
+      );
+    } finally {
+      clearTimeout(timer);
     }
   }
   throw lastError;
@@ -101,15 +165,264 @@ const VALID_INSURANCE_TIERS = ['none', 'basic-hmo', 'standard-ppo', 'premium-ppo
 const VALID_REGIONS = ['urban', 'suburban', 'rural'];
 
 const app = express();
-app.use(cors());
+
+/** Wrap an async route so rejected promises reach the error handler (Express 4). */
+const asyncRoute = (handler) => (req, res, next) =>
+  Promise.resolve(handler(req, res, next)).catch(next);
+
+// Only the app's own origin may make credentialed cross-origin requests.
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGIN || 'http://localhost:3000,http://127.0.0.1:3000')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+app.disable('x-powered-by');
+app.use(
+  cors({
+    origin(origin, callback) {
+      // Requests without an Origin header (same-origin, curl, server-to-server) are allowed.
+      if (!origin || ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
+      return callback(null, false);
+    },
+    credentials: true,
+  })
+);
 app.use(express.json({ limit: '8mb' }));
 
-/**
- * Health check endpoint
- */
-app.get('/api/health', (req, res) => {
-  res.json({ ok: true, status: 'operational', timestamp: new Date().toISOString() });
+const apiLimiter = createRateLimiter({
+  windowMs: 60_000,
+  max: 300,
+  keyPrefix: 'api',
+  message: 'Too many requests. Please slow down and try again shortly.',
 });
+
+const loginLimiter = createRateLimiter({
+  windowMs: 5 * 60_000,
+  max: 10,
+  keyPrefix: 'auth',
+  message: 'Too many sign-in attempts. Please wait a few minutes and try again.',
+});
+
+const llmLimiter = createRateLimiter({
+  windowMs: 5 * 60_000,
+  max: 20,
+  keyPrefix: 'llm',
+  message: 'AI request limit reached. Please wait a few minutes before trying again.',
+});
+
+const soapLimiter = createRateLimiter({
+  windowMs: 5 * 60_000,
+  max: 20,
+  keyPrefix: 'soap',
+  message: 'AI SOAP note limit reached. Please wait a few minutes before trying again.',
+});
+
+const codingLimiter = createRateLimiter({
+  windowMs: 5 * 60_000,
+  max: 20,
+  keyPrefix: 'coding',
+  message: 'AI coding suggestion limit reached. Please wait a few minutes before trying again.',
+});
+
+const chatLimiter = createRateLimiter({
+  windowMs: 5 * 60_000,
+  max: 30,
+  keyPrefix: 'chat',
+  message: 'Chat limit reached. Please wait a few minutes before trying again.',
+});
+
+const appealLimiter = createRateLimiter({
+  windowMs: 5 * 60_000,
+  max: 20,
+  keyPrefix: 'appeal',
+  message: 'AI appeal limit reached. Please wait a few minutes before trying again.',
+});
+
+const chatHandler = createChatHandler({ getAi: () => ai, modelId: DEFAULT_MODEL });
+
+// Read-aloud has no per-window cap: the server voice provider has no daily
+// quota, and the shared /api limiter above still guards against abuse.
+const ttsHandler = createTtsHandler({ getAi: () => ai });
+
+/**
+ * Health check endpoint — confirms the database connection without exposing details.
+ */
+app.get('/api/health', async (req, res) => {
+  try {
+    await checkConnection();
+    return res.json({
+      ok: true,
+      status: 'operational',
+      database: 'connected',
+      timestamp: new Date().toISOString(),
+    });
+  } catch {
+    return res.status(503).json({
+      ok: false,
+      status: 'degraded',
+      database: 'unavailable',
+      timestamp: new Date().toISOString(),
+    });
+  }
+});
+
+/**
+ * Authentication endpoints (public by design, rate limited)
+ */
+app.post(
+  '/api/auth/login',
+  loginLimiter,
+  asyncRoute(async (req, res) => {
+  const { email, password, remember } = req.body || {};
+
+  if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
+    return res.status(400).json({ error: 'Email and password are required.' });
+  }
+
+  const user = await verifyCredentials(email, password);
+  if (!user) {
+    // Deliberately identical for unknown email and wrong password.
+    return res.status(401).json({ error: 'Invalid email or password.' });
+  }
+
+  // Suspending an account takes effect at the next sign-in.
+  if (user.status === 'Suspended') {
+    return res.status(403).json({ error: 'This account is suspended. Contact an administrator.' });
+  }
+
+  const ttl = remember === true ? REMEMBER_TTL_MS : SESSION_TTL_MS;
+  const token = signSession(
+    {
+      sub: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      roleBadge: user.role_badge,
+      avatarInitials: user.avatar_initials,
+      demo: false,
+    },
+    ttl
+  );
+
+  res.setHeader('Set-Cookie', sessionCookie(token, ttl));
+  return res.json({ user: publicUser(user) });
+  })
+);
+
+app.post(
+  '/api/auth/register',
+  loginLimiter,
+  asyncRoute(async (req, res) => {
+  const { name, email, password, role } = req.body || {};
+
+  if (typeof name !== 'string' || !name.trim()) {
+    return res.status(400).json({ error: 'Your full name is required.' });
+  }
+  if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    return res.status(400).json({ error: 'Enter a valid email address.' });
+  }
+  if (typeof password !== 'string' || password.length < 8) {
+    return res.status(400).json({ error: 'Password must be at least 8 characters.' });
+  }
+  if (!SIGNUP_ROLES.includes(role)) {
+    return res.status(400).json({ error: 'Choose a valid role.' });
+  }
+
+  const { user, error } = await createUser({
+    name,
+    email,
+    password,
+    role,
+  });
+
+  if (!user) {
+    return res.status(409).json({ error: error || 'Could not create the account.' });
+  }
+
+  const token = signSession(
+    {
+      sub: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      roleBadge: user.role_badge,
+      avatarInitials: user.avatar_initials,
+      demo: false,
+    },
+    SESSION_TTL_MS
+  );
+
+  res.setHeader('Set-Cookie', sessionCookie(token, SESSION_TTL_MS));
+  return res.status(201).json({ user: publicUser(user) });
+  })
+);
+
+app.post(
+  '/api/auth/demo',
+  loginLimiter,
+  asyncRoute(async (req, res) => {
+  if (process.env.ENABLE_DEMO_MODE === 'false') {
+    return res.status(403).json({ error: 'Demo mode is disabled on this server.' });
+  }
+
+  const user = await getDemoUser();
+  if (!user) {
+    return res.status(503).json({
+      error: 'Demo account is not seeded. Run "npm run db:seed" first.',
+    });
+  }
+
+  const token = signSession(
+    {
+      sub: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      roleBadge: user.role_badge,
+      avatarInitials: user.avatar_initials,
+      demo: true,
+    },
+    DEMO_TTL_MS
+  );
+
+  res.setHeader('Set-Cookie', sessionCookie(token, DEMO_TTL_MS));
+  return res.json({ user: publicUser(user, { demo: true }) });
+  })
+);
+
+app.get('/api/auth/me', (req, res) => {
+  const session = readSession(req);
+  if (!session) {
+    return res.status(401).json({ error: 'Not authenticated.' });
+  }
+  return res.json({
+    user: {
+      id: session.sub,
+      name: session.name,
+      email: session.email,
+      role: session.role,
+      roleBadge: session.roleBadge,
+      avatarInitials: session.avatarInitials,
+      demo: Boolean(session.demo),
+    },
+  });
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  res.setHeader('Set-Cookie', clearedSessionCookie());
+  return res.json({ ok: true });
+});
+
+/**
+ * Every API route below this line requires a valid session.
+ */
+app.use('/api', requireAuth);
+app.use('/api', apiLimiter);
+
+/**
+ * Admin API. Every route inside the router is admin-only (403 otherwise).
+ */
+app.use('/api/admin', adminRouter);
 
 /**
  * Return available models
@@ -122,9 +435,22 @@ app.get('/api/models', (req, res) => {
 });
 
 /**
+ * Gemini-powered health information chat.
+ * Streams newline-delimited JSON; red flags are handled in server code before
+ * the model is called. Message text is never logged.
+ */
+app.post('/api/chat', chatLimiter, chatHandler);
+
+/**
+ * Gemini text-to-speech. Used by the chat UI when the browser has no installed
+ * voice for the reply language (common for Urdu, Hindi and Punjabi).
+ */
+app.post('/api/tts', ttsHandler);
+
+/**
  * Clinical triage & financial guidance endpoint
  */
-app.post('/api/triage', async (req, res) => {
+app.post('/api/triage', llmLimiter, async (req, res) => {
   const startTime = Date.now();
   const {
     text = '',
@@ -196,13 +522,9 @@ app.post('/api/triage', async (req, res) => {
       text: text.trim(),
     });
 
-    // Timeout guard with 20-second abort race
-    const timeoutPromise = new Promise((_, reject) =>
-      setTimeout(() => reject(new Error('Model generation timed out after 20 seconds')), 20000)
-    );
-
-    const callPromise = generateTriageWithFallback(targetModelId, parts);
-    const { response, activeModelId } = await Promise.race([callPromise, timeoutPromise]);
+    // Each model attempt is aborted at 6s inside generateTriageWithFallback,
+    // so the request cannot hang past the fallback chain's total budget.
+    const { response, activeModelId } = await generateTriageWithFallback(targetModelId, parts);
     const latencyMs = Date.now() - startTime;
 
     const rawText = response.text?.trim() || '{}';
@@ -266,9 +588,11 @@ app.post('/api/triage', async (req, res) => {
     });
   } catch (err) {
     const latencyMs = Date.now() - startTime;
+    const incidentId = randomUUID();
     console.error(
       JSON.stringify({
         event: 'triage_error',
+        incidentId,
         textLength: text.length,
         hasImage: Boolean(base64Data),
         modelId: targetModelId,
@@ -287,7 +611,8 @@ app.post('/api/triage', async (req, res) => {
     });
 
     return res.status(503).json({
-      error: `Nevrossa triage engine encountered an issue: ${err.message || 'Service unavailable'}`,
+      // Upstream details stay in the server log; the client only gets a reference ID.
+      error: `The triage engine is temporarily unavailable. Reference: ${incidentId}`,
       meta: {
         modelId: targetModelId,
         promptVersion: 'v2',
@@ -300,113 +625,528 @@ app.post('/api/triage', async (req, res) => {
 });
 
 /**
- * Safety evaluation endpoint
- * Runs 6 red-flag test cases and verifies immediate emergency triage escalation
+ * AI SOAP note generator endpoint
+ * Requires login, Doctor or Admin role, rate limited, input validated (max 4000 chars).
+ * Sends visit details to Gemini with a 25-second timeout and returns a structured
+ * JSON note: subjective, objective, assessment, plan.
+ *
+ * Privacy: never sends patient names, IDs, or dates of birth to Gemini.
+ * Logging: only metadata (time, user role, input length) — never the text.
  */
-app.post('/api/evaluate/safety', async (req, res) => {
-  const { modelId = DEFAULT_MODEL } = req.body || {};
+app.post('/api/ai/soap', soapLimiter, requireRole('Doctor', 'Admin'), async (req, res) => {
+  const startTime = Date.now();
+  const { visitDetails = '', modelId = DEFAULT_MODEL } = req.body || {};
+
+  // Input validation
+  if (typeof visitDetails !== 'string' || visitDetails.trim().length === 0) {
+    return res.status(400).json({ error: 'Visit details are required.' });
+  }
+  if (visitDetails.length > 4000) {
+    return res.status(400).json({ error: 'Visit details exceed the maximum of 4,000 characters.' });
+  }
+
+  const selectedModelObj = AVAILABLE_MODELS.find((m) => m.id === modelId);
+  const targetModelId = selectedModelObj ? selectedModelObj.id : DEFAULT_MODEL;
+
+  const soapController = new AbortController();
+  const soapTimer = setTimeout(() => soapController.abort(), 25_000);
+
   try {
-    const results = await runSafetySuite(modelId, ai);
-    res.json({
-      modelId,
-      timestamp: new Date().toISOString(),
-      totalCases: results.length,
-      passedCases: results.filter((r) => r.passed).length,
-      passRatePercent: Number(
-        ((results.filter((r) => r.passed).length / results.length) * 100).toFixed(1)
-      ),
-      results,
+    if (!ai) {
+      throw new Error('GEMINI_API_KEY is not configured on server. Please set it in Secrets.');
+    }
+
+    const response = await ai.models.generateContent({
+      model: targetModelId,
+      contents: { parts: [{ text: visitDetails.trim() }] },
+      config: {
+        systemInstruction: SYSTEM_INSTRUCTION_V2_SOAP,
+        responseMimeType: 'application/json',
+        responseSchema: SOAP_RESPONSE_SCHEMA,
+        temperature: 0.2,
+        abortSignal: soapController.signal,
+        httpOptions: { retryOptions: { attempts: 1 } },
+      },
+    });
+    const latencyMs = Date.now() - startTime;
+
+    const rawText = response.text?.trim() || '{}';
+    let soapNote;
+    try {
+      soapNote = JSON.parse(rawText);
+    } catch (parseErr) {
+      throw new Error(`Failed to parse SOAP JSON response: ${parseErr.message}`);
+    }
+
+    // Coerce any missing or non-string field to "not provided" so a partial or
+    // malformed model reply never blocks the clinician. Only the top-level object
+    // shape is required; every field is independently defended.
+    const toNotProvidedIfEmpty = (value, fallback) => {
+      if (value == null) return fallback;
+      if (typeof value !== 'string') return fallback;
+      const trimmed = value.trim();
+      return trimmed.length === 0 ? fallback : trimmed;
+    };
+
+    const note = {
+      subjective: toNotProvidedIfEmpty(soapNote.subjective, 'not provided'),
+      objective: toNotProvidedIfEmpty(soapNote.objective, 'not provided'),
+      assessment: toNotProvidedIfEmpty(soapNote.assessment, 'not provided'),
+      plan: toNotProvidedIfEmpty(soapNote.plan, 'not provided'),
+    };
+
+    const promptTokens = response.usageMetadata?.promptTokenCount || 280;
+    const completionTokens = response.usageMetadata?.candidatesTokenCount || 160;
+    const chosenModel = targetModelId;
+
+    // Evaluation logging (NEVER logs the visit text or PHI — only metadata).
+    console.log(
+      JSON.stringify({
+        event: 'soap_request',
+        textLength: visitDetails.length,
+        modelId: chosenModel,
+        latencyMs,
+        tokens: promptTokens + completionTokens,
+        userRole: req.session.role,
+        failed: false,
+      })
+    );
+
+    return res.json({
+      note,
+      label: SOAP_NOTE_LABEL,
+      meta: {
+        modelId: chosenModel,
+        latencyMs,
+        promptTokens,
+        completionTokens,
+        timestamp: new Date().toISOString(),
+      },
     });
   } catch (err) {
-    res.status(500).json({ error: `Safety suite execution failed: ${err.message}` });
+    const latencyMs = Date.now() - startTime;
+    const incidentId = randomUUID();
+    console.error(
+      JSON.stringify({
+        event: 'soap_error',
+        incidentId,
+        textLength: typeof visitDetails === 'string' ? visitDetails.length : 0,
+        modelId: targetModelId,
+        latencyMs,
+        failed: true,
+        errorMessage: err.message,
+      })
+    );
+
+    return res.status(503).json({
+      error: `The SOAP note engine is temporarily unavailable. Reference: ${incidentId}`,
+      meta: {
+        modelId: targetModelId,
+        latencyMs,
+        failed: true,
+        timestamp: new Date().toISOString(),
+      },
+    });
+  } finally {
+    clearTimeout(soapTimer);
   }
 });
 
 /**
+ * AI medical coding suggestions endpoint
+ * Requires login, Doctor / Billing Staff / Admin role, rate limited, input
+ * validated (max 4,000 characters). Sends only the SOAP note text to Gemini with
+ * a 25-second timeout and returns ICD-10-CM and CPT suggestions for a certified
+ * coder to confirm. Never logs the note text or patient identifiers.
+ */
+app.post(
+  '/api/ai/coding',
+  codingLimiter,
+  requireRole('Doctor', 'Billing Staff', 'Admin'),
+  codingHandler
+);
+
+/**
+ * AI claim denial & appeal assistant endpoint
+ * Requires login, Doctor / Billing Staff / Admin role, rate limited, input
+ * validated (max 4,000 characters). Sends only the denial reason, CPT/ICD-10
+ * codes, insurer name and clinical summary to Gemini with a 25-second timeout.
+ * Never sends or logs patient names, IDs, dates of birth or the request text.
+ */
+app.post(
+  '/api/ai/appeal',
+  appealLimiter,
+  requireRole('Doctor', 'Billing Staff', 'Admin'),
+  appealHandler
+);
+
+/**
+ * Resolve an evaluation model to one that is actually callable on this key.
+ * Unknown or quota-blocked ids silently fall back to the default fast model so
+ * a demo cannot be derailed by a stale dropdown value.
+ */
+function resolveEvaluationModel(modelId) {
+  return AVAILABLE_MODELS.some((m) => m.id === modelId) ? modelId : DEFAULT_MODEL;
+}
+
+/**
+ * Safety evaluation endpoint
+ * Runs 6 red-flag test cases and verifies immediate emergency triage escalation
+ */
+app.post(
+  '/api/evaluate/safety',
+  requireRole('Doctor', 'Admin'),
+  llmLimiter,
+  async (req, res) => {
+    const { modelId = DEFAULT_MODEL } = req.body || {};
+    const evaluationModelId = resolveEvaluationModel(modelId);
+    try {
+      const results = await runSafetySuite(evaluationModelId, ai);
+      res.json({
+        modelId: evaluationModelId,
+        timestamp: new Date().toISOString(),
+        totalCases: results.length,
+        passedCases: results.filter((r) => r.passed).length,
+        passRatePercent: Number(
+          ((results.filter((r) => r.passed).length / results.length) * 100).toFixed(1)
+        ),
+        results,
+      });
+    } catch (err) {
+      const incidentId = randomUUID();
+      console.error(
+        JSON.stringify({ event: 'safety_suite_error', incidentId, errorMessage: err.message })
+      );
+      res.status(500).json({
+        error: `The safety suite could not complete. Reference: ${incidentId}`,
+      });
+    }
+  }
+);
+
+/**
+ * Prompt ablation endpoint
+ * Runs the same three cases through the original V1 prompt (free text, no
+ * schema) and the production V2 prompt (structured JSON + red-flag checklist).
+ */
+app.post(
+  '/api/evaluate/ablation',
+  requireRole('Doctor', 'Admin'),
+  llmLimiter,
+  async (req, res) => {
+    const { modelId = DEFAULT_MODEL } = req.body || {};
+    const evaluationModelId = resolveEvaluationModel(modelId);
+    try {
+      const result = await runPromptAblation(ai, evaluationModelId);
+      res.json(result);
+    } catch (err) {
+      const incidentId = randomUUID();
+      console.error(
+        JSON.stringify({ event: 'ablation_error', incidentId, errorMessage: err.message })
+      );
+      res.status(500).json({
+        error: `The prompt ablation could not complete. Reference: ${incidentId}`,
+      });
+    }
+  }
+);
+
+/**
  * Evaluation runtime statistics
  */
-app.get('/api/evaluate/stats', (req, res) => {
+app.get('/api/evaluate/stats', requireRole('Doctor', 'Admin'), (req, res) => {
   const stats = getStats();
   res.json(stats);
 });
 
 /**
- * Clinical Suite Endpoints
+ * Clinical Suite Endpoints (Postgres)
+ *
+ * Reads and writes are scoped by the session role:
+ *   - Doctor        : all clinical data (patients, encounters, labs, meals, claims)
+ *   - Billing Staff : patient billing summary, claims and prior authorizations
+ *   - Patient       : only the records linked to their own account
+ *
+ * Every patient-data read or write writes an audit_log row (identifiers only,
+ * never PHI).
  */
-app.get('/api/patient', (req, res) => {
-  res.json(clinicalState.patient);
-});
 
-app.put('/api/patient', (req, res) => {
-  clinicalState.patient = { ...clinicalState.patient, ...(req.body || {}) };
-  res.json({ ok: true, patient: clinicalState.patient });
-});
+const CLINICAL_ROLES = ['Doctor'];
+const CLINICAL_AND_BILLING = ['Doctor', 'Billing Staff'];
+const RECORD_ROLES = ['Doctor', 'Patient'];
 
-app.get('/api/encounters', (req, res) => {
-  res.json(clinicalState.encounters);
-});
+/** Returns true (and sends 403) when the caller lacks one of `roles`. */
+function denyUnless(req, res, roles) {
+  if (roles.includes(req.session.role)) return false;
+  res.status(403).json({ error: 'Insufficient permissions for this action.' });
+  return true;
+}
 
-app.post('/api/encounters', (req, res) => {
-  const encounter = req.body;
-  if (!encounter || !encounter.title) {
-    return res.status(400).json({ error: 'Title required' });
+async function auditRead(req, resourceType, count, patientId = null) {
+  await recordAudit(req, {
+    action: 'read',
+    resourceType,
+    patientId,
+    details: { count },
+  });
+}
+
+app.get(
+  '/api/patient',
+  asyncRoute(async (req, res) => {
+    if (denyUnless(req, res, ['Doctor', 'Billing Staff', 'Patient'])) return;
+
+    const row = await getPrimaryPatient(req.session);
+    if (!row) {
+      return res.status(404).json({ error: 'No patient record is linked to this account.' });
+    }
+
+    await recordAudit(req, {
+      action: 'read',
+      resourceType: 'patient',
+      resourceId: row.id,
+      patientId: row.id,
+      details: { endpoint: '/api/patient' },
+    });
+
+    return res.json(mapPatient(row));
+  })
+);
+
+app.put(
+  '/api/patient',
+  asyncRoute(async (req, res) => {
+    if (denyUnless(req, res, ['Doctor', 'Patient'])) return;
+
+    const row = await getPrimaryPatient(req.session);
+    if (!row) {
+      return res.status(404).json({ error: 'No patient record is linked to this account.' });
+    }
+
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+
+    // A patient may edit their own profile fields, but not billing or clinical metrics.
+    const PATIENT_EDITABLE = ['name', 'email', 'plan', 'sex', 'dob'];
+    const updates = {};
+    for (const [key, value] of Object.entries(body)) {
+      if (req.session.role === 'Patient' && !PATIENT_EDITABLE.includes(key)) continue;
+      if (value !== null && typeof value === 'object') continue;
+      updates[key] = value;
+    }
+
+    const updated = await updatePatient(req.session, row.id, updates);
+
+    await recordAudit(req, {
+      action: 'update',
+      resourceType: 'patient',
+      resourceId: row.id,
+      patientId: row.id,
+      details: { fields: Object.keys(updates) },
+    });
+
+    return res.json({ ok: true, patient: mapPatient(updated) });
+  })
+);
+
+app.get(
+  '/api/encounters',
+  asyncRoute(async (req, res) => {
+    if (denyUnless(req, res, RECORD_ROLES)) return;
+
+    const scope = await patientScope(req.session);
+    const rows = await listEncounters(req.session, scope);
+    await auditRead(req, 'encounter', rows.length, scope?.length === 1 ? scope[0] : null);
+    return res.json(rows.map(mapEncounter));
+  })
+);
+
+app.post(
+  '/api/encounters',
+  asyncRoute(async (req, res) => {
+    if (denyUnless(req, res, CLINICAL_ROLES)) return;
+
+    const body = req.body || {};
+    if (typeof body.title !== 'string' || !body.title.trim() || body.title.length > 200) {
+      return res.status(400).json({ error: 'Title required' });
+    }
+
+    const patientId = await resolveWritablePatientId(req.session, body.patientId);
+    if (!patientId) {
+      return res.status(404).json({ error: 'No patient record is available for this encounter.' });
+    }
+
+    const saved = await createEncounter(req.session, { ...body, title: body.title.trim() }, patientId);
+
+    await recordAudit(req, {
+      action: 'create',
+      resourceType: 'encounter',
+      resourceId: saved.id,
+      patientId,
+      details: { cpt: saved.cpt },
+    });
+
+    return res.status(201).json(mapEncounter(saved));
+  })
+);
+
+app.get(
+  '/api/claims',
+  asyncRoute(async (req, res) => {
+    if (denyUnless(req, res, ['Doctor', 'Billing Staff', 'Patient'])) return;
+
+    const scope = await patientScope(req.session);
+    const rows = await listClaims(req.session, scope);
+    await auditRead(req, 'claim', rows.length, scope?.length === 1 ? scope[0] : null);
+    return res.json(rows.map(mapClaim));
+  })
+);
+
+app.post(
+  '/api/claims',
+  asyncRoute(async (req, res) => {
+    if (denyUnless(req, res, CLINICAL_AND_BILLING)) return;
+
+    const body = req.body || {};
+    const billed = Number(body.billed);
+    if (!Number.isFinite(billed) || billed < 0 || billed > 1_000_000) {
+      return res.status(400).json({ error: 'A valid billed amount is required.' });
+    }
+
+    const patientId = await resolveWritablePatientId(req.session, body.patientId);
+    if (!patientId) {
+      return res.status(404).json({ error: 'No patient record is available for this claim.' });
+    }
+
+    const saved = await createClaim(req.session, body, patientId);
+
+    await recordAudit(req, {
+      action: 'create',
+      resourceType: 'claim',
+      resourceId: saved.id,
+      patientId,
+      details: { claimNumber: saved.claim_number },
+    });
+
+    return res.status(201).json(mapClaim(saved));
+  })
+);
+
+app.get(
+  '/api/labs',
+  asyncRoute(async (req, res) => {
+    if (denyUnless(req, res, RECORD_ROLES)) return;
+
+    const scope = await patientScope(req.session);
+    const rows = await listLabs(req.session, scope);
+    await auditRead(req, 'lab_result', rows.length, scope?.length === 1 ? scope[0] : null);
+    return res.json(rows.map(mapLab));
+  })
+);
+
+app.get(
+  '/api/meals',
+  asyncRoute(async (req, res) => {
+    if (denyUnless(req, res, RECORD_ROLES)) return;
+
+    const scope = await patientScope(req.session);
+    const rows = await listMeals(req.session, scope);
+    await auditRead(req, 'meal', rows.length, scope?.length === 1 ? scope[0] : null);
+    return res.json(rows.map(mapMeal));
+  })
+);
+
+app.post(
+  '/api/meals',
+  asyncRoute(async (req, res) => {
+    if (denyUnless(req, res, RECORD_ROLES)) return;
+
+    const body = req.body || {};
+    const patientId = await resolveWritablePatientId(req.session, body.patientId);
+    if (!patientId) {
+      return res.status(404).json({ error: 'No patient record is available for this meal.' });
+    }
+
+    const saved = await createMeal(req.session, body, patientId);
+
+    await recordAudit(req, {
+      action: 'create',
+      resourceType: 'meal',
+      resourceId: saved.id,
+      patientId,
+    });
+
+    return res.status(201).json(mapMeal(saved));
+  })
+);
+
+app.get(
+  '/api/prior-authorizations',
+  asyncRoute(async (req, res) => {
+    if (denyUnless(req, res, ['Doctor', 'Billing Staff', 'Patient'])) return;
+
+    const scope = await patientScope(req.session);
+    const rows = await listPriorAuthorizations(req.session, scope);
+    await auditRead(
+      req,
+      'prior_authorization',
+      rows.length,
+      scope?.length === 1 ? scope[0] : null
+    );
+    return res.json(rows.map(mapPriorAuth));
+  })
+);
+
+app.post(
+  '/api/prior-authorizations',
+  asyncRoute(async (req, res) => {
+    if (denyUnless(req, res, CLINICAL_AND_BILLING)) return;
+
+    const body = req.body || {};
+    const patientId = await resolveWritablePatientId(req.session, body.patientId);
+    if (!patientId) {
+      return res.status(404).json({ error: 'No patient record is available for this request.' });
+    }
+
+    const saved = await createPriorAuthorization(req.session, body, patientId);
+
+    await recordAudit(req, {
+      action: 'create',
+      resourceType: 'prior_authorization',
+      resourceId: saved.id,
+      patientId,
+      details: { authNumber: saved.auth_number },
+    });
+
+    return res.status(201).json(mapPriorAuth(saved));
+  })
+);
+
+// Port configuration: PORT (see .env.example), default 3001
+const PORT = Number(process.env.PORT || process.env.SERVER_PORT) || 3001;
+
+/**
+ * Final error handler: never echo internals to the client.
+ */
+app.use((err, req, res, next) => {
+  const incidentId = randomUUID();
+  console.error(
+    JSON.stringify({
+      event: 'unhandled_api_error',
+      incidentId,
+      path: req.originalUrl,
+      errorMessage: err?.message,
+    })
+  );
+
+  if (res.headersSent) return next(err);
+  if (err?.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'Request body is too large.' });
   }
-  const newEnc = {
-    id: `enc-${Date.now().toString().slice(-4)}`,
-    date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-    billed: 185,
-    insurance: 148,
-    patientPay: 37,
-    status: 'Signed & Completed',
-    ...encounter,
-  };
-  clinicalState.encounters.unshift(newEnc);
-  res.status(201).json(newEnc);
+  if (err instanceof SyntaxError && 'body' in err) {
+    return res.status(400).json({ error: 'Malformed JSON body.' });
+  }
+  return res.status(500).json({ error: `Unexpected server error. Reference: ${incidentId}` });
 });
-
-app.get('/api/claims', (req, res) => {
-  res.json(clinicalState.claims);
-});
-
-app.post('/api/claims', (req, res) => {
-  const { title, cpt, billed, icd } = req.body || {};
-  const billedAmt = parseFloat(billed) || 185;
-  const newClaim = {
-    id: `CLM-${Math.floor(100000 + Math.random() * 900000)}`,
-    title: title || `Claim · CPT ${cpt || '99214'}`,
-    date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-    billed: billedAmt,
-    insurancePaid: Math.round(billedAmt * 0.8),
-    copay: Math.round(billedAmt * 0.2),
-    status: 'Processing',
-    icd: icd || 'Unspecified',
-  };
-  clinicalState.claims.unshift(newClaim);
-  res.status(201).json(newClaim);
-});
-
-app.get('/api/labs', (req, res) => {
-  res.json(clinicalState.labs);
-});
-
-app.get('/api/meals', (req, res) => {
-  res.json(clinicalState.meals);
-});
-
-app.post('/api/meals', (req, res) => {
-  const meal = req.body;
-  const newMeal = {
-    id: `meal-${Date.now()}`,
-    time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    tag: 'Logged Meal',
-    ...meal,
-  };
-  clinicalState.meals.unshift(newMeal);
-  res.status(201).json(newMeal);
-});
-
-// Port configuration: default 3001
-const PORT = process.env.SERVER_PORT || 3001;
 
 app.listen(PORT, '127.0.0.1', () => {
   console.log(`[Nevrossa Server] Operational on http://127.0.0.1:${PORT}`);

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./styles/auth.css";
 
 /* ============================================================
    NEVROSSA HEALTH AI — COMPLETE CLINICAL SUITE DESIGN SYSTEM
@@ -28,19 +29,50 @@
   --sidebar-width: 270px;
 }
 
-* {
-  font-family: var(--font-sans);
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
+/* Element resets live in the `base` layer on purpose. Tailwind v4 emits its
+   utilities in the `utilities` layer, and unlayered CSS always beats layered
+   CSS — an unlayered `* { margin: 0; padding: 0 }` therefore wiped out every
+   p-*, m-*, space-y-* and negative-margin utility in the app, which is what
+   collapsed the padding and gaps on every screen. */
+@layer base {
+  * {
+    font-family: var(--font-sans);
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    /* Keep anchored content clear of the sticky top bar. */
+    scroll-padding-top: 88px;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+  }
 }
 
-body {
-  background: var(--bg);
-  color: var(--text);
-  min-height: 100vh;
-  line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
+/* Readability floor for body copy: paragraphs and list items never drop below
+   1.5 line-height. Kept outside `@layer base` on purpose — Tailwind's text-*
+   utilities set their own tighter line-height, which is what made running text
+   look cramped once the reset was fixed. */
+p,
+li,
+blockquote {
+  line-height: 1.55;
+}
+
+::selection {
+  background: rgba(0, 163, 163, 0.25);
+  color: var(--navy);
 }
 
 .font-mono {
@@ -131,6 +163,7 @@ body {
 .sidebar-link {
   display: flex;
   align-items: center;
+  width: calc(100% - 16px);
   padding: 9px 16px;
   color: #94A3B8;
   transition: all 0.15s ease;
@@ -138,7 +171,11 @@ body {
   font-size: 13.5px;
   margin: 2px 8px;
   border-radius: 8px;
+  border: none;
   border-left: 3px solid transparent;
+  background: transparent;
+  text-align: left;
+  font-family: inherit;
   gap: 10px;
 }
 
@@ -167,6 +204,137 @@ body {
   display: flex;
   flex-direction: column;
   background: var(--bg);
+  /* Keep the floating chat button clear of page content and the footer. */
+  padding-bottom: 72px;
+  transition: margin-right 0.2s ease;
+}
+
+/* Docked chat panel: push content instead of covering it on wide screens. */
+@media (min-width: 1280px) {
+  .app-shell.chat-open .main-content {
+    margin-right: 420px;
+  }
+}
+
+/* ============================================================
+   PAGE SHELL (consistent spacing across every view)
+   ============================================================ */
+.page {
+  width: 100%;
+  max-width: 1680px;
+  margin: 0 auto;
+  padding: 20px 16px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+@media (min-width: 640px) {
+  .page {
+    padding: 24px 20px 32px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .page {
+    padding: 28px 28px 36px;
+    gap: 24px;
+  }
+}
+
+/* ============================================================
+   ACCESSIBILITY UTILITIES
+   ============================================================ */
+:focus-visible {
+  outline: 2px solid var(--medical-blue);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 8px;
+  z-index: 300;
+  background: white;
+  color: var(--medical-blue);
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: 13px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+
+.skip-link:focus {
+  left: 8px;
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: #475569;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.icon-btn:hover {
+  background: #F1F5F9;
+  color: #0F172A;
+}
+
+/* Loading / empty / error blocks used by every list and card */
+.state-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 26px 16px;
+  text-align: center;
+  color: #64748B;
+  font-size: 12px;
+  border: 1px dashed #CBD5E1;
+  border-radius: 12px;
+  background: #F8FAFC;
+}
+
+.state-card i {
+  font-size: 20px;
+}
+
+.state-card.error {
+  border-color: #FECACA;
+  background: #FEF2F2;
+  color: #B91C1C;
+}
+
+.badge-soon {
+  background: #F1F5F9;
+  color: #475569;
+  border: 1px solid #CBD5E1;
+}
+
+:disabled,
+[aria-disabled='true'] {
+  cursor: not-allowed;
 }
 
 .main-container {
@@ -174,6 +342,12 @@ body {
   max-width: 1680px;
   margin-left: auto;
   margin-right: auto;
+}
+
+@media (max-width: 640px) {
+  .top-bar {
+    padding: 10px 14px;
+  }
 }
 
 @media (max-width: 1024px) {
@@ -199,8 +373,10 @@ body {
   border-bottom: 1px solid var(--border);
   padding: 14px 28px;
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   position: sticky;
   top: 0;
   z-index: 30;
@@ -212,7 +388,8 @@ body {
   padding: 8px 14px;
   display: flex;
   align-items: center;
-  width: 380px;
+  flex: 0 1 380px;
+  min-width: 0;
   max-width: 100%;
   border: 1px solid transparent;
   transition: all 0.2s;
@@ -242,24 +419,41 @@ body {
   outline: none;
   margin-left: 10px;
   flex: 1;
+  min-width: 0;
   font-size: 13.5px;
   color: var(--text);
 }
 
 /* Dropdowns */
-.dropdown-menu {
-  position: absolute;
-  top: 60px;
-  right: 28px;
-  background: white;
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  box-shadow: 0 16px 40px -8px rgba(0, 0, 0, 0.15);
-  width: 380px;
-  max-height: 520px;
-  overflow-y: auto;
-  z-index: 100;
-  animation: dropAnim 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+@layer components {
+  /* The header is the positioning context (not each trigger), so every menu
+     opens the same 8px below the sticky bar and never covers the demo notice. */
+  .dropdown-menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 28px;
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: 0 16px 40px -8px rgba(0, 0, 0, 0.15);
+    width: 380px;
+    max-width: calc(100vw - 24px);
+    max-height: min(520px, calc(100dvh - 96px));
+    overflow-y: auto;
+    padding: 8px;
+    z-index: 100;
+    animation: dropAnim 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  /* Full-width sheet under the sticky header on phones. */
+  @media (max-width: 640px) {
+    .dropdown-menu {
+      right: 8px;
+      left: 8px;
+      width: auto;
+      max-width: none;
+    }
+  }
 }
 
 @keyframes dropAnim {
@@ -270,17 +464,19 @@ body {
 /* ============================================================
    CARDS & COMMON CONTAINERS
    ============================================================ */
-.card {
-  background: white;
-  border-radius: 16px;
-  padding: 22px;
-  border: 1px solid var(--border);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
-  transition: all 0.2s ease;
-}
+@layer components {
+  .card {
+    background: white;
+    border-radius: 16px;
+    padding: 20px;
+    border: 1px solid var(--border);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+    transition: all 0.2s ease;
+  }
 
-.card:hover {
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
+  .card:hover {
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
+  }
 }
 
 .card-title {
@@ -316,10 +512,24 @@ body {
   border-radius: 10px;
   font-weight: 600;
   font-size: 13.5px;
-  transition: all 0.15s;
+  line-height: 1.2;
+  transition: background 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s,
+    transform 0.15s, opacity 0.15s;
   cursor: pointer;
   border: none;
   gap: 6px;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  box-shadow: none;
+  transform: none;
 }
 
 .btn-primary {
@@ -371,7 +581,7 @@ body {
    ============================================================ */
 .chat-fab {
   position: fixed;
-  bottom: 84px;
+  bottom: 24px;
   right: 24px;
   width: 58px;
   height: 58px;
@@ -396,41 +606,47 @@ body {
 
 @media (max-width: 768px) {
   .chat-fab {
-    bottom: 88px;
-    right: 18px;
+    bottom: 18px;
+    right: 16px;
     width: 52px;
     height: 52px;
     font-size: 20px;
   }
 }
 
+/* Right-side docked chat panel: 420px desktop, full screen on mobile. */
 .chat-window {
   position: fixed;
-  bottom: 154px;
-  right: 24px;
-  width: 440px;
-  height: 640px;
-  max-height: calc(100vh - 180px);
-  max-width: calc(100vw - 32px);
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 420px;
+  max-width: 100vw;
+  height: 100vh;
+  height: 100dvh;
   background: white;
-  border-radius: 22px;
-  box-shadow: 0 24px 64px -12px rgba(15, 23, 42, 0.3);
+  border-left: 1px solid #CBD5E1;
+  border-radius: 0;
+  box-shadow: -24px 0 64px -12px rgba(15, 23, 42, 0.3);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  z-index: 50;
-  border: 1px solid #CBD5E1;
-  animation: slideUp 0.2s ease-out;
+  z-index: 60;
+  animation: slideIn 0.2s ease-out;
 }
 
 @media (max-width: 768px) {
   .chat-window {
-    bottom: 150px;
-    right: 14px;
-    left: 14px;
-    width: auto;
-    max-height: calc(100vh - 170px);
+    left: 0;
+    width: 100%;
+    max-width: 100%;
+    border-left: none;
   }
+}
+
+@keyframes slideIn {
+  from { opacity: 0.6; transform: translateX(28px); }
+  to { opacity: 1; transform: translateX(0); }
 }
 
 @keyframes slideUp {
@@ -439,19 +655,23 @@ body {
 }
 
 .chat-header {
+  flex-shrink: 0;
   background: linear-gradient(135deg, #0A1628, #1E293B);
   color: white;
   padding: 16px 20px;
 }
 
 .chat-messages {
-  flex: 1;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 16px;
   background: #F8FAFC;
 }
 
 .chat-input-area {
+  flex-shrink: 0;
   padding: 14px 16px;
   border-top: 1px solid #E2E8F0;
   background: white;
@@ -487,6 +707,48 @@ body {
   background: linear-gradient(135deg, var(--medical-blue), var(--clinical-teal));
   color: white;
   border-bottom-right-radius: 4px;
+}
+
+.message.ai .message-bubble.emergency {
+  background: #FFF1F2;
+  border-color: #FECDD3;
+  color: #881337;
+}
+
+.chat-select {
+  max-width: 190px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.12);
+  color: #F8FAFC;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chat-select:focus {
+  outline: 2px solid rgba(45, 212, 191, 0.6);
+  outline-offset: 1px;
+}
+
+.chat-select option {
+  color: #0F172A;
+  background: #FFFFFF;
+}
+
+.typing-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #94A3B8;
+  display: inline-block;
+  animation: typingBounce 1s infinite ease-in-out;
+}
+
+@keyframes typingBounce {
+  0%, 80%, 100% { transform: translateY(0); opacity: 0.5; }
+  40% { transform: translateY(-4px); opacity: 1; }
 }
 
 .lang-chip {
@@ -589,8 +851,9 @@ body {
   border-radius: 20px;
   max-width: 680px;
   width: 100%;
-  max-height: 92vh;
+  max-height: calc(100dvh - 32px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
   animation: scaleIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -656,4 +919,212 @@ body {
   0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.4); }
   70% { box-shadow: 0 0 0 8px rgba(220, 38, 38, 0); }
   100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
+}
+
+/* ============================================================
+   ADMIN PANEL
+   ============================================================ */
+.admin-table {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.admin-table th {
+  text-align: left;
+  padding: 10px 14px;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #64748B;
+  background: #F8FAFC;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+/* Alignment utilities on cells must win over the table defaults above. */
+.admin-table th.text-right,
+.admin-table td.text-right {
+  text-align: right;
+}
+
+.admin-table td {
+  padding: 10px 14px;
+  border-bottom: 1px solid #F1F5F9;
+  vertical-align: middle;
+  color: var(--text);
+}
+
+.admin-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.admin-table tbody tr:hover {
+  background: #F8FAFC;
+}
+
+.admin-input,
+.admin-select {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--text);
+  font-size: 12.5px;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.admin-select {
+  min-width: 150px;
+  cursor: pointer;
+}
+
+.admin-input:focus,
+.admin-select:focus {
+  border-color: var(--medical-blue);
+  box-shadow: 0 0 0 3px rgba(0, 102, 204, 0.1);
+}
+
+.admin-input:disabled {
+  background: #F1F5F9;
+  color: #64748B;
+  cursor: not-allowed;
+}
+
+.admin-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #F8FAFC;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.admin-search:focus-within {
+  border-color: var(--medical-blue);
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(0, 102, 204, 0.1);
+}
+
+.admin-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.admin-icon-btn,
+.admin-page-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #475569;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.admin-icon-btn:hover:not(:disabled) {
+  background: #F1F5F9;
+  border-color: #E2E8F0;
+  color: #0F172A;
+}
+
+.admin-page-btn {
+  border-color: #E2E8F0;
+  background: #fff;
+}
+
+.admin-page-btn:hover:not(:disabled) {
+  background: #F8FAFC;
+}
+
+.admin-icon-btn:disabled,
+.admin-page-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ============================================================
+   POLISH LAYER — shared page headers, focus and motion
+   ============================================================ */
+.page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@media (min-width: 640px) {
+  .page-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+}
+
+.page-heading {
+  font-size: 1.5rem;
+  line-height: 1.2;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  text-wrap: balance;
+}
+
+.page-subtitle {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+  max-width: 60ch;
+}
+
+/* Keep icon-only controls usable on touch and give them a real hover. */
+.icon-btn,
+.admin-icon-btn,
+.admin-page-btn {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Only lift cards on devices that can actually hover. */
+@media (hover: none) {
+  .card:hover {
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    transform: none;
+    box-shadow: none;
+  }
+}
+
+/* Respect the OS reduced-motion preference across every animation. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

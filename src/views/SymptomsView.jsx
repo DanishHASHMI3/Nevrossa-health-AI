@@ -36,12 +36,17 @@ export default function SymptomsView({
     },
   ];
 
-  const handleRunAnalysis = async (textToUse) => {
+  const handleRunAnalysis = async (textToUse, overrides = {}) => {
     const text = (textToUse || symptomText).trim();
     if (!text) {
       onShowToast('Please describe your symptoms', 'error');
       return;
     }
+
+    // Quick-benchmark chips set tier/region and submit in the same tick, so read
+    // the overrides instead of the not-yet-updated state values.
+    const tierToSend = overrides.insuranceTier ?? insuranceTier;
+    const regionToSend = overrides.region ?? region;
 
     setIsLoading(true);
     setError(null);
@@ -52,9 +57,9 @@ export default function SymptomsView({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           text,
-          insuranceTier,
-          region,
-          modelId: selectedModelId || 'gemini-3.8-flash',
+          insuranceTier: tierToSend,
+          region: regionToSend,
+          modelId: selectedModelId || 'gemini-3.5-flash-lite',
         }),
       });
 
@@ -75,8 +80,18 @@ export default function SymptomsView({
     setSymptomText(scenario.text);
     setInsuranceTier(scenario.tier);
     setRegion(scenario.region);
-    handleRunAnalysis(scenario.text);
+    handleRunAnalysis(scenario.text, {
+      insuranceTier: scenario.tier,
+      region: scenario.region,
+    });
   };
+
+  const modelOptions = models.length
+    ? models
+    : [
+        { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (Fast)' },
+        { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite (Stable)' },
+      ];
 
   const urgencyLabels = {
     'self-care': 'Self-Care & Monitoring',
@@ -91,14 +106,14 @@ export default function SymptomsView({
   };
 
   return (
-    <div className="p-7 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="page">
+      <div className="page-header">
         <div>
           <p className="card-title">Clinical Decision Support Engine</p>
-          <h1 className="text-2xl font-black text-slate-900">
+          <h1 className="page-heading">
             AI Symptom Triage & Differential
           </h1>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="page-subtitle">
             Evaluates chief complaints against clinical algorithms, ICD-10 diagnostic trees, and red-flag protocols with deterministic cost calculation.
           </p>
         </div>
@@ -107,12 +122,16 @@ export default function SymptomsView({
       {/* Main Form Box */}
       <div className="card p-6 bg-gradient-to-br from-blue-50/70 via-teal-50/40 to-white border-blue-200">
         <div className="max-w-3xl mx-auto space-y-4">
-          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+          <label
+            htmlFor="chief-complaint"
+            className="block text-xs font-bold text-slate-700 uppercase tracking-wider"
+          >
             Describe Your Chief Complaint
           </label>
 
           <div className="relative">
             <textarea
+              id="chief-complaint"
               rows={3}
               placeholder="e.g. Sharp lateral knee pain on downhill strides, mild swelling, onset 2 weeks ago..."
               value={symptomText}
@@ -139,10 +158,11 @@ export default function SymptomsView({
           {/* Options Row */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
             <div>
-              <label className="text-[11px] font-bold text-slate-600 block mb-1">
+              <label htmlFor="insurance-tier" className="text-[11px] font-bold text-slate-600 block mb-1">
                 Insurance Tier
               </label>
               <select
+                id="insurance-tier"
                 value={insuranceTier}
                 onChange={(e) => setInsuranceTier(e.target.value)}
                 className="w-full text-xs p-2 border border-slate-200 rounded-lg bg-white"
@@ -156,10 +176,11 @@ export default function SymptomsView({
             </div>
 
             <div>
-              <label className="text-[11px] font-bold text-slate-600 block mb-1">
+              <label htmlFor="region-multiplier" className="text-[11px] font-bold text-slate-600 block mb-1">
                 Region Multiplier
               </label>
               <select
+                id="region-multiplier"
                 value={region}
                 onChange={(e) => setRegion(e.target.value)}
                 className="w-full text-xs p-2 border border-slate-200 rounded-lg bg-white"
@@ -171,23 +192,26 @@ export default function SymptomsView({
             </div>
 
             <div>
-              <label className="text-[11px] font-bold text-slate-600 block mb-1">
+              <label htmlFor="evaluation-model" className="text-[11px] font-bold text-slate-600 block mb-1">
                 Evaluation Model
               </label>
               <select
+                id="evaluation-model"
                 value={selectedModelId}
                 onChange={(e) => setSelectedModelId(e.target.value)}
                 className="w-full text-xs p-2 border border-slate-200 rounded-lg bg-white"
               >
-                <option value="gemini-3.8-flash">Gemini 3.8 Flash (Fast)</option>
-                <option value="gemini-3.5-flash">Gemini 3.5 Flash (Stable)</option>
-                <option value="gemini-3-pro">Gemini 3 Pro (Reasoning)</option>
+                {modelOptions.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
 
           <div className="flex justify-end pt-2">
-            <button
+            <button type="button"
               onClick={() => handleRunAnalysis()}
               disabled={isLoading || !symptomText.trim()}
               className="btn btn-primary text-xs !py-2.5 !px-6"
@@ -210,9 +234,31 @@ export default function SymptomsView({
 
       {/* Error state */}
       {error && (
-        <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs flex items-center gap-2">
-          <i className="fa-solid fa-circle-exclamation text-base" />
-          <span>{error}</span>
+        <div
+          role="alert"
+          className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs flex flex-col sm:flex-row sm:items-center gap-2"
+        >
+          <i className="fa-solid fa-circle-exclamation text-base" aria-hidden="true" />
+          <span className="flex-1">{error}</span>
+          <button
+            type="button"
+            onClick={() => handleRunAnalysis()}
+            className="btn btn-secondary text-xs self-start sm:self-auto"
+          >
+            <i className="fa-solid fa-rotate-right" aria-hidden="true" />
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Idle state */}
+      {!result && !isLoading && !error && (
+        <div className="state-card">
+          <i className="fa-solid fa-stethoscope text-slate-400" aria-hidden="true" />
+          <p>
+            No analysis yet. Describe a complaint above or pick a quick benchmark to see the
+            differential and estimated out-of-pocket cost.
+          </p>
         </div>
       )}
 
@@ -222,10 +268,10 @@ export default function SymptomsView({
           {/* Clinical Panel */}
           <div className="card border-l-4 border-l-blue-600">
             <div className="flex justify-between items-center mb-4">
-              <h3 className="font-bold text-base text-slate-900 flex items-center gap-2">
-                <i className="fa-solid fa-notes-medical text-blue-600" />
+              <h2 className="font-bold text-base text-slate-900 flex items-center gap-2">
+                <i className="fa-solid fa-notes-medical text-blue-600" aria-hidden="true" />
                 Clinical Differential
-              </h3>
+              </h2>
               <span
                 className={`urgency-badge ${
                   urgencyClasses[result.clinical?.urgency] || 'urgency-see-a-doctor-soon'
@@ -282,14 +328,14 @@ export default function SymptomsView({
 
             {/* Actions */}
             <div className="flex flex-wrap items-center gap-2 mt-5 pt-3 border-t">
-              <button
+              <button type="button"
                 onClick={onBookTelehealth}
                 className="btn btn-primary text-xs"
               >
                 <i className="fa-solid fa-video mr-1.5" />
                 Book Virtual Consult with Dr. Chen
               </button>
-              <button
+              <button type="button"
                 onClick={() =>
                   onQuickAsk(
                     `Give me deep differential tests for ${result.clinical?.concerns?.[0] || 'knee pain'}`
@@ -318,10 +364,10 @@ export default function SymptomsView({
           {/* Financial Adjudication Panel */}
           <div className="card border-l-4 border-l-teal-600">
             <div className="flex justify-between items-center mb-4">
-              <h3 className="font-bold text-base text-slate-900 flex items-center gap-2">
-                <i className="fa-solid fa-receipt text-teal-600" />
-                Insurance Adjudication & Copay
-              </h3>
+              <h2 className="font-bold text-base text-slate-900 flex items-center gap-2">
+                <i className="fa-solid fa-receipt text-teal-600" aria-hidden="true" />
+                Insurance Adjudication &amp; Copay
+              </h2>
               <span className="badge bg-teal-50 text-teal-700 font-mono">
                 Deterministic Rule Engine
               </span>

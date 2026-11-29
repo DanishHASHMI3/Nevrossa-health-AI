@@ -18,64 +18,68 @@ export default function SettingsView({
   };
 
   return (
-    <div className="p-7 space-y-6">
-      <div className="mb-4">
-        <p className="card-title">System & HIPAA Configuration</p>
-        <h1 className="text-2xl font-black text-slate-900">Suite Settings</h1>
+    <div className="page">
+      <div>
+        <p className="card-title">System &amp; Demo Configuration</p>
+        <h1 className="page-heading">Suite Settings</h1>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Demographics Card */}
         <div className="card">
-          <h3 className="font-bold text-slate-900 mb-3">Patient Demographics</h3>
+          <h2 className="font-bold text-slate-900 mb-3">Patient Demographics</h2>
           <form onSubmit={handleSave} className="space-y-3 text-xs">
             <div>
-              <label className="font-bold text-slate-700 block mb-1">
+              <label htmlFor="patient-name" className="font-bold text-slate-700 block mb-1">
                 Full Legal Name
               </label>
               <input
+                id="patient-name"
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full p-2 border border-slate-200 rounded-lg bg-white"
+                className="w-full p-2 border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
                 required
               />
             </div>
 
             <div>
-              <label className="font-bold text-slate-700 block mb-1">
+              <label htmlFor="patient-email" className="font-bold text-slate-700 block mb-1">
                 Email Address
               </label>
               <input
+                id="patient-email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full p-2 border border-slate-200 rounded-lg bg-white"
+                className="w-full p-2 border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
                 required
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="font-bold text-slate-700 block mb-1">
+                <label htmlFor="patient-dob" className="font-bold text-slate-700 block mb-1">
                   Date of Birth
                 </label>
                 <input
+                  id="patient-dob"
                   type="date"
                   value={dob}
                   onChange={(e) => setDob(e.target.value)}
-                  className="w-full p-2 border border-slate-200 rounded-lg bg-white"
+                  className="w-full p-2 border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
                 />
               </div>
 
               <div>
-                <label className="font-bold text-slate-700 block mb-1">
+                <label htmlFor="patient-sex" className="font-bold text-slate-700 block mb-1">
                   Biological Sex
                 </label>
                 <select
+                  id="patient-sex"
                   value={sex}
                   onChange={(e) => setSex(e.target.value)}
-                  className="w-full p-2 border border-slate-200 rounded-lg bg-white"
+                  className="w-full p-2 border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
                 >
                   <option value="Female">Female</option>
                   <option value="Male">Male</option>
@@ -85,7 +89,7 @@ export default function SettingsView({
             </div>
 
             <button type="submit" className="btn btn-primary text-xs mt-3">
-              <i className="fa-solid fa-check mr-1.5" />
+              <i className="fa-solid fa-check" aria-hidden="true" />
               Save Patient Data
             </button>
           </form>
@@ -94,9 +98,7 @@ export default function SettingsView({
         {/* Connected Wearables Card */}
         <div className="card flex flex-col justify-between">
           <div>
-            <h3 className="font-bold text-slate-900 mb-3">
-              Connected Telemetry & Wearables
-            </h3>
+            <h2 className="font-bold text-slate-900 mb-3">Connected Telemetry &amp; Wearables</h2>
             <div className="space-y-2.5 text-xs">
               <div className="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
                 <span className="font-bold text-slate-800 flex items-center gap-2">
@@ -130,15 +132,44 @@ export default function SettingsView({
             </div>
           </div>
 
-          <div className="mt-4 pt-4 border-t border-slate-100 flex justify-between items-center text-xs">
-            <span className="text-slate-600">Reset Local Storage Cache</span>
+          <div className="mt-4 pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 text-xs">
+            <span className="text-slate-600">Reload the sample dataset</span>
             <button
+              type="button"
               onClick={onResetCache}
               className="btn btn-outline text-xs text-rose-600 border-rose-200 hover:bg-rose-50"
             >
-              Reset All Data
+              Reload Demo Data
             </button>
           </div>
+        </div>
+      </div>
+
+      {/* Clinical thresholds — not implemented yet */}
+      <div className="card">
+        <div className="flex items-center justify-between gap-3 mb-1">
+          <h2 className="font-bold text-slate-900">Clinical Alert Thresholds</h2>
+          <span className="badge badge-soon">Coming soon</span>
+        </div>
+        <p className="text-xs text-slate-500 mb-3">
+          Reference ranges that trigger dashboard alerts. This configuration is not available in
+          the demo yet.
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs opacity-60">
+          {['HRV RMSSD floor (ms)', 'SpO2 floor (%)', 'Resting HR ceiling (bpm)'].map((label) => (
+            <div key={label}>
+              <label className="font-bold text-slate-700 block mb-1" htmlFor={`threshold-${label}`}>
+                {label}
+              </label>
+              <input
+                id={`threshold-${label}`}
+                type="number"
+                disabled
+                placeholder="—"
+                className="w-full p-2 border border-slate-200 rounded-lg bg-slate-50"
+              />
+            </div>
+          ))}
         </div>
       </div>
     </div>

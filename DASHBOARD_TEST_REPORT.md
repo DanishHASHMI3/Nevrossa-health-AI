@@ -47,8 +47,8 @@ The core clinical and practice management architecture remains 100% functional w
 6. **Clinical Encounters & SOAP** (`src/views/EncountersView.jsx` + `SoapEncounterModal.jsx`): Synthesized SOAP EHR notes, ICD-10 diagnostic coding, and CPT evaluation.
 7. **Insurance & Claims / RCM** (`src/views/BillingView.jsx` + `ClaimModal.jsx` + `PriorAuthModal.jsx`): Real-time copay, deductible tracking, claim submission, and prior authorization workflows.
 8. **Telehealth Clinic** (`src/views/TelehealthView.jsx` + `TelehealthModal.jsx`): Real-time virtual consultation room with video, audio, and patient chart access.
-9. **Medical Records** (`src/views/RecordsView.jsx`): HIPAA-compliant chronological medical records and audit trail.
-10. **Suite Settings & Auth** (`src/views/SettingsView.jsx` + `src/views/AuthView.jsx` + `src/components/auth/`): Provider credentials, session management, and HIPAA compliance controls.
+9. **Medical Records** (`src/views/RecordsView.jsx`): Demo chronological medical records and audit trail (sample data only).
+10. **Suite Settings & Auth** (`src/views/SettingsView.jsx` + `src/components/auth/LoginScreen.jsx`): Demo settings, server-side session sign-in, and sample-data controls.
 
 ---
 

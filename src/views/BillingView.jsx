@@ -1,13 +1,22 @@
 import React, { useState } from 'react';
+import DataState from '../components/DataState.jsx';
+import AppealHelpPanel from '../components/AppealHelpPanel.jsx';
+
+const isDeniedClaim = (status) => String(status || '').toLowerCase().includes('denied');
 
 export default function BillingView({
   patient,
   claims = [],
+  loading = false,
+  error = null,
+  onRetry,
   onOpenNewClaim,
   onOpenPriorAuth,
+  onShowToast,
 }) {
   const [selectedProc, setSelectedProc] = useState('99214');
   const [selectedTier, setSelectedTier] = useState('in');
+  const [appealClaim, setAppealClaim] = useState(null);
 
   const costTable = {
     '99214': { label: 'CPT 99214 · Established Office Visit (Level 4)', allowed: 185, copayIn: 37, copayOut: 75 },
@@ -24,15 +33,15 @@ export default function BillingView({
   const coveragePercent = selectedTier === 'in' ? 80 : 50;
 
   return (
-    <div className="p-7 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="page">
+      <div className="page-header">
         <div>
           <p className="card-title">Revenue Cycle & Claims Automation</p>
-          <h1 className="text-2xl font-black text-slate-900">
+          <h1 className="page-heading">
             Insurance & Billing Center
           </h1>
         </div>
-        <button onClick={onOpenNewClaim} className="btn btn-primary text-xs">
+        <button type="button" onClick={onOpenNewClaim} className="btn btn-primary text-xs">
           <i className="fa-solid fa-plus mr-1.5" />
           Submit Electronic Claim (837P)
         </button>
@@ -113,27 +122,43 @@ export default function BillingView({
       {/* Claims Ledger & Calculator Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="card lg:col-span-2">
-          <h3 className="font-bold text-slate-900 mb-3">Recent Insurance Claims</h3>
+          <h2 className="font-bold text-slate-900 mb-3">Recent Insurance Claims</h2>
+          <DataState
+            loading={loading}
+            error={error}
+            onRetry={onRetry}
+            empty={!loading && !error && claims.length === 0}
+            loadingMessage="Loading claims…"
+            emptyMessage="No claims yet — submit an 837P claim to get started."
+          >
           <div className="space-y-3">
             {claims.map((c) => (
               <div
                 key={c.id}
                 className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between text-xs gap-2"
               >
-                <div>
+                <div className="min-w-0">
                   <p className="font-bold text-slate-900">
                     {c.id} · {c.title}
                   </p>
                   <span className="text-slate-500">
                     {c.date} · Billed: ${c.billed}.00
                   </span>
+                  {isDeniedClaim(c.status) && c.denialReason && (
+                    <p className="text-[11px] text-rose-700 mt-1">
+                      <i className="fa-solid fa-circle-exclamation mr-1" aria-hidden="true" />
+                      {c.denialReason}
+                    </p>
+                  )}
                 </div>
-                <div className="sm:text-right">
+                <div className="sm:text-right shrink-0">
                   <span
                     className={`badge ${
                       c.status === 'Approved'
                         ? 'bg-emerald-50 text-emerald-700'
-                        : 'bg-amber-50 text-amber-700'
+                        : isDeniedClaim(c.status)
+                          ? 'bg-rose-50 text-rose-700'
+                          : 'bg-amber-50 text-amber-700'
                     }`}
                   >
                     {c.status}
@@ -141,10 +166,21 @@ export default function BillingView({
                   <p className="font-bold text-slate-800 mt-1">
                     Your Copay: ${c.copay}.00
                   </p>
+                  {isDeniedClaim(c.status) && (
+                    <button
+                      type="button"
+                      onClick={() => setAppealClaim(c)}
+                      className="btn btn-secondary text-[10px] mt-2"
+                    >
+                      <i className="fa-solid fa-scale-balanced mr-1.5" aria-hidden="true" />
+                      AI appeal help
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
           </div>
+          </DataState>
         </div>
 
         {/* Out-of-Pocket Calculator */}
@@ -158,10 +194,11 @@ export default function BillingView({
 
           <div className="space-y-3 text-xs">
             <div>
-              <label className="font-bold text-slate-700 block mb-1">
+              <label htmlFor="billing-cpt" className="font-bold text-slate-700 block mb-1">
                 Select Procedure / CPT
               </label>
               <select
+                id="billing-cpt"
                 value={selectedProc}
                 onChange={(e) => setSelectedProc(e.target.value)}
                 className="w-full p-2 border border-slate-200 rounded-lg bg-white"
@@ -175,10 +212,11 @@ export default function BillingView({
             </div>
 
             <div>
-              <label className="font-bold text-slate-700 block mb-1">
+              <label htmlFor="billing-tier" className="font-bold text-slate-700 block mb-1">
                 Facility Network Tier
               </label>
               <select
+                id="billing-tier"
                 value={selectedTier}
                 onChange={(e) => setSelectedTier(e.target.value)}
                 className="w-full p-2 border border-slate-200 rounded-lg bg-white"
@@ -211,14 +249,22 @@ export default function BillingView({
           </div>
 
           <button
+            type="button"
             onClick={onOpenPriorAuth}
             className="btn btn-secondary w-full text-xs mt-4"
           >
-            <i className="fa-solid fa-file-signature mr-1.5" />
-            Draft AI Prior Authorization
+            <i className="fa-solid fa-file-signature" aria-hidden="true" />
+            Draft Prior Authorization
           </button>
         </div>
       </div>
+
+      <AppealHelpPanel
+        claim={appealClaim}
+        isOpen={Boolean(appealClaim)}
+        onClose={() => setAppealClaim(null)}
+        onShowToast={onShowToast}
+      />
     </div>
   );
 }

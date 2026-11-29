@@ -10,7 +10,6 @@ import TelehealthModal from './components/TelehealthModal.jsx';
 import ClaimModal from './components/ClaimModal.jsx';
 import PriorAuthModal from './components/PriorAuthModal.jsx';
 import LabUploadModal from './components/LabUploadModal.jsx';
-import AuthModal from './components/auth/AuthModal.jsx';
 
 // Views (Strictly Protected Healthcare Modules)
 import DashboardView from './views/DashboardView.jsx';
@@ -22,21 +21,84 @@ import BillingView from './views/BillingView.jsx';
 import TelehealthView from './views/TelehealthView.jsx';
 import RecordsView from './views/RecordsView.jsx';
 import SettingsView from './views/SettingsView.jsx';
-import AuthView from './views/AuthView.jsx';
+import EvaluationView from './views/EvaluationView.jsx';
 import LoginScreen from './components/auth/LoginScreen.jsx';
+import SignUpScreen from './components/auth/SignUpScreen.jsx';
+import AdminApp from './admin/AdminApp.jsx';
+
+/** The admin panel is served at /admin (same bundle, same session cookie). */
+const isAdminPath = () => window.location.pathname.replace(/\/+$/, '') === '/admin';
+
+// Demo personas for the role selector / Switch Role menu. The server session
+// role remains authoritative for API access; these only change the local view.
+const PERSONAS = {
+  Doctor: {
+    role: 'Doctor',
+    name: 'Dr. Demo Clinician',
+    roleBadge: 'Demo Account',
+    avatarInitials: 'DC',
+  },
+  'Billing Staff': {
+    role: 'Billing Staff',
+    name: 'Marcus Vance',
+    roleBadge: 'RCM Admin',
+    avatarInitials: 'MV',
+  },
+  Patient: {
+    role: 'Patient',
+    name: 'Alex Morgan',
+    roleBadge: 'Insured Member',
+    avatarInitials: 'AM',
+  },
+};
 
 export default function App() {
-  const [currentUser, setCurrentUser] = useState(() => {
-    try {
-      const saved = localStorage.getItem('nevrossa_session');
-      return saved ? JSON.parse(saved) : null;
-    } catch (_) {
-      return null;
-    }
-  });
+  // The session lives in an httpOnly cookie; the client only holds the profile.
+  const [currentUser, setCurrentUser] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [authMode, setAuthMode] = useState('login');
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/auth/me')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled) setCurrentUser(data?.user ?? null);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setAuthReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const [activePage, setActivePage] = useState('dashboard');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [personaRole, setPersonaRole] = useState(null);
+  const [dataState, setDataState] = useState({ loading: false, error: null });
+  const [reloadKey, setReloadKey] = useState(0);
+  const [adminOpen, setAdminOpen] = useState(isAdminPath);
+
+  // Keep the admin area in sync with browser back/forward navigation.
+  useEffect(() => {
+    const sync = () => setAdminOpen(isAdminPath());
+    window.addEventListener('popstate', sync);
+    return () => window.removeEventListener('popstate', sync);
+  }, []);
+
+  const openAdmin = () => {
+    window.history.pushState({}, '', '/admin');
+    setAdminOpen(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const closeAdmin = () => {
+    window.history.pushState({}, '', '/');
+    setAdminOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   // Clinical State
   const [patient, setPatient] = useState({
@@ -59,7 +121,7 @@ export default function App() {
   const [claims, setClaims] = useState([]);
   const [labs, setLabs] = useState([]);
   const [models, setModels] = useState([]);
-  const [selectedModelId, setSelectedModelId] = useState('gemini-3.8-flash');
+  const [selectedModelId, setSelectedModelId] = useState('gemini-3.5-flash-lite');
 
   // Modals & Chat
   const [chatOpen, setChatOpen] = useState(false);
@@ -70,84 +132,111 @@ export default function App() {
   const [claimModalOpen, setClaimModalOpen] = useState(false);
   const [priorAuthOpen, setPriorAuthOpen] = useState(false);
   const [labUploadOpen, setLabUploadOpen] = useState(false);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authModalMode, setAuthModalMode] = useState('login');
 
-  const handleAuthSuccess = (userData) => {
-    if (userData) {
-      setPatient((prev) => ({
-        ...prev,
-        name: userData.name || prev.name,
-        email: userData.email || prev.email,
-      }));
+  const handleLogin = async ({ email, password, remember, role }) => {
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password, remember }),
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        return { ok: false, error: data.error || 'Sign-in failed. Please try again.' };
+      }
+
+      setCurrentUser(data.user);
+      setPersonaRole(role || null);
+      setActivePage('dashboard');
+      showToast(`Signed in as ${data.user.name} (${data.user.role})`, 'success');
+      return { ok: true };
+    } catch (_) {
+      return { ok: false, error: 'Could not reach the server. Is the API running?' };
     }
   };
 
-  const handleLogin = (user) => {
-    setCurrentUser(user);
+  const handleSignup = async ({ name, email, password, role }) => {
     try {
-      localStorage.setItem('nevrossa_session', JSON.stringify(user));
-    } catch (_) {}
-    showToast(`Signed in as ${user.name} (${user.role})`, 'success');
-    setActivePage('dashboard');
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, email, password, role }),
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        return { ok: false, error: data.error || 'Could not create the account.' };
+      }
+
+      setCurrentUser(data.user);
+      setPersonaRole(role || null);
+      setActivePage('dashboard');
+      setAuthMode('login');
+      showToast(`Welcome, ${data.user.name} (${data.user.role})`, 'success');
+      return { ok: true };
+    } catch (_) {
+      return { ok: false, error: 'Could not reach the server. Is the API running?' };
+    }
   };
 
-  const handleDemoLogin = () => {
-    const demoUser = {
-      name: 'Dr. Sarah Chen, MD',
-      email: 'sarah.chen@nevrossa.health',
-      role: 'Doctor',
-      roleBadge: 'Attending Clinician',
-      avatarInitials: 'SC',
-      authProvider: 'demo',
-    };
-    setCurrentUser(demoUser);
+  const handleDemoLogin = async ({ role } = {}) => {
     try {
-      localStorage.setItem('nevrossa_session', JSON.stringify(demoUser));
-    } catch (_) {}
-    showToast('Demo Mode active: Attending Physician credentials loaded', 'success');
-    setActivePage('dashboard');
+      const res = await fetch('/api/auth/demo', { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        const message = data.error || 'Demo mode is unavailable.';
+        showToast(message, 'error');
+        return { ok: false, error: message };
+      }
+
+      setCurrentUser(data.user);
+      setPersonaRole(role || null);
+      setActivePage('dashboard');
+      showToast('Demo mode: sample data only. Do not enter real patient information.', 'info');
+      return { ok: true };
+    } catch (_) {
+      return { ok: false, error: 'Could not reach the demo server.' };
+    }
   };
 
-  const handleSignOut = () => {
+  const handleSignOut = async () => {
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } catch (_) {}
+    if (adminOpen) {
+      window.history.replaceState({}, '', '/');
+      setAdminOpen(false);
+    }
     setCurrentUser(null);
-    try {
-      localStorage.removeItem('nevrossa_session');
-    } catch (_) {}
-    showToast('Signed out of clinical terminal safely', 'info');
+    setPersonaRole(null);
+    setActivePage('dashboard');
+    setAuthMode('login');
+    showToast('Signed out.', 'info');
   };
 
   const handleSwitchRole = (roleId) => {
-    const roleProfiles = {
-      Doctor: {
-        name: 'Dr. Sarah Chen, MD',
-        email: 'sarah.chen@nevrossa.health',
-        role: 'Doctor',
-        roleBadge: 'Attending Clinician',
-        avatarInitials: 'SC',
-      },
-      'Billing Staff': {
-        name: 'Marcus Vance',
-        email: 'billing.rcm@nevrossa.health',
-        role: 'Billing Staff',
-        roleBadge: 'RCM Admin',
-        avatarInitials: 'MV',
-      },
-      Patient: {
-        name: 'Alex Morgan',
-        email: 'alex.morgan@healthai.test',
-        role: 'Patient',
-        roleBadge: 'Insured Member',
-        avatarInitials: 'AM',
-      },
-    };
-    const nextUser = roleProfiles[roleId] || roleProfiles['Doctor'];
-    setCurrentUser(nextUser);
-    try {
-      localStorage.setItem('nevrossa_session', JSON.stringify(nextUser));
-    } catch (_) {}
-    showToast(`Switched active profile to ${nextUser.name} (${nextUser.role})`, 'success');
+    if (!PERSONAS[roleId]) return;
+    setPersonaRole(roleId);
+    showToast(`Viewing as ${roleId} (demo persona)`, 'info');
   };
+
+  const handleRetryData = () => setReloadKey((key) => key + 1);
+
+  const displayUser = personaRole
+    ? { ...currentUser, ...PERSONAS[personaRole] }
+    : currentUser;
+
+  const isAdminSession = currentUser?.role === 'Admin';
+
+  // /admin is admin-only: anyone else is sent back to the clinical suite.
+  useEffect(() => {
+    if (adminOpen && currentUser && !isAdminSession) {
+      window.history.replaceState({}, '', '/');
+      setAdminOpen(false);
+    }
+  }, [adminOpen, currentUser, isAdminSession]);
 
   // Toasts
   const [toasts, setToasts] = useState([]);
@@ -164,36 +253,55 @@ export default function App() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
 
-  // Fetch initial data from backend with fallback
+  // Load clinical data only once a session exists (every API route requires auth).
   useEffect(() => {
-    fetch('/api/patient')
-      .then((r) => r.json())
-      .then((d) => setPatient(d))
-      .catch(() => {});
+    if (!currentUser) return undefined;
+    let cancelled = false;
 
-    fetch('/api/encounters')
-      .then((r) => r.json())
-      .then((d) => setEncounters(d))
-      .catch(() => {});
+    const load = async (url) => {
+      const res = await fetch(url);
+      if (res.status === 401) {
+        if (!cancelled) setCurrentUser(null);
+        throw new Error('Session expired');
+      }
+      if (!res.ok) throw new Error(`Request failed (${res.status})`);
+      return res.json();
+    };
 
-    fetch('/api/claims')
-      .then((r) => r.json())
-      .then((d) => setClaims(d))
-      .catch(() => {});
+    setDataState({ loading: true, error: null });
 
-    fetch('/api/labs')
-      .then((r) => r.json())
-      .then((d) => setLabs(d))
-      .catch(() => {});
+    Promise.allSettled([
+      load('/api/patient'),
+      load('/api/encounters'),
+      load('/api/claims'),
+      load('/api/labs'),
+      load('/api/models'),
+    ]).then(([patientRes, encountersRes, claimsRes, labsRes, modelsRes]) => {
+      if (cancelled) return;
 
-    fetch('/api/models')
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.models) setModels(d.models);
-        if (d.defaultModel) setSelectedModelId(d.defaultModel);
-      })
-      .catch(() => {});
-  }, []);
+      if (patientRes.status === 'fulfilled') setPatient(patientRes.value);
+      if (encountersRes.status === 'fulfilled') setEncounters(encountersRes.value);
+      if (claimsRes.status === 'fulfilled') setClaims(claimsRes.value);
+      if (labsRes.status === 'fulfilled') setLabs(labsRes.value);
+      if (modelsRes.status === 'fulfilled') {
+        if (modelsRes.value.models) setModels(modelsRes.value.models);
+        if (modelsRes.value.defaultModel) setSelectedModelId(modelsRes.value.defaultModel);
+      }
+
+      const failed = [patientRes, encountersRes, claimsRes, labsRes, modelsRes].filter(
+        (r) => r.status === 'rejected'
+      ).length;
+
+      setDataState({
+        loading: false,
+        error: failed > 0 ? 'Some demo data could not be loaded from the server.' : null,
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser, reloadKey]);
 
   const handleUpdatePatient = async (updates) => {
     const updated = { ...patient, ...updates };
@@ -208,6 +316,7 @@ export default function App() {
   };
 
   const handleSaveEncounter = async (encData) => {
+    let savedOk = true;
     try {
       const res = await fetch('/api/encounters', {
         method: 'POST',
@@ -215,8 +324,10 @@ export default function App() {
         body: JSON.stringify(encData),
       });
       const saved = await res.json();
+      if (!res.ok) throw new Error(saved.error || 'Could not save encounter');
       setEncounters((prev) => [saved, ...prev]);
     } catch (_) {
+      savedOk = false;
       const fallback = {
         id: `enc-${Date.now()}`,
         date: 'Oct 31, 2026',
@@ -228,10 +339,16 @@ export default function App() {
       };
       setEncounters((prev) => [fallback, ...prev]);
     }
-    showToast('Encounter signed and committed to HIPAA records', 'success');
+    showToast(
+      savedOk
+        ? 'Encounter saved to demo records (sample data only)'
+        : 'Server unavailable — encounter kept in this session only.',
+      savedOk ? 'success' : 'error'
+    );
   };
 
   const handleSubmitClaim = async (claimData) => {
+    let submittedOk = true;
     try {
       const res = await fetch('/api/claims', {
         method: 'POST',
@@ -239,8 +356,10 @@ export default function App() {
         body: JSON.stringify(claimData),
       });
       const saved = await res.json();
+      if (!res.ok) throw new Error(saved.error || 'Could not submit claim');
       setClaims((prev) => [saved, ...prev]);
     } catch (_) {
+      submittedOk = false;
       const fallback = {
         id: `CLM-${Math.floor(100000 + Math.random() * 900000)}`,
         date: 'Oct 31, 2026',
@@ -251,14 +370,19 @@ export default function App() {
       };
       setClaims((prev) => [fallback, ...prev]);
     }
-    showToast('Claim transmitted to clearinghouse', 'success');
+    showToast(
+      submittedOk
+        ? 'Claim queued in the demo clearinghouse (sample data only)'
+        : 'Server unavailable — claim kept in this session only.',
+      submittedOk ? 'success' : 'error'
+    );
   };
 
 
   const handleResetCache = () => {
-    if (window.confirm('Reset all local storage and restore default state?')) {
-      localStorage.clear();
-      window.location.reload();
+    if (window.confirm('Reload the demo and restore the sample dataset?')) {
+      handleRetryData();
+      showToast('Reloading demo data from the sample dataset.', 'info');
     }
   };
 
@@ -272,14 +396,61 @@ export default function App() {
     setChatOpen(true);
   };
 
-  // If no user is authenticated, show the dedicated full-screen Login & Role Selection interface
+  // Escape closes the mobile navigation drawer and the page stops scrolling behind it.
+  useEffect(() => {
+    if (!mobileSidebarOpen) return undefined;
+
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setMobileSidebarOpen(false);
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [mobileSidebarOpen]);
+
+  // Wait for the server to confirm (or reject) the existing session cookie.
+  if (!authReady) {
+    return (
+      <div className="min-h-screen min-h-[100dvh] flex items-center justify-center bg-[#0A0E1A] text-slate-400 text-sm">
+        <i className="fa-solid fa-circle-notch fa-spin mr-2 text-teal-400" />
+        Checking session…
+      </div>
+    );
+  }
+
   if (!currentUser) {
     return (
       <>
         <Toast toasts={toasts} onDismiss={dismissToast} />
-        <LoginScreen
-          onLogin={handleLogin}
-          onDemoLogin={handleDemoLogin}
+        {authMode === 'signup' ? (
+          <SignUpScreen onSignup={handleSignup} onShowLogin={() => setAuthMode('login')} />
+        ) : (
+          <LoginScreen
+            onLogin={handleLogin}
+            onDemoLogin={handleDemoLogin}
+            onShowToast={showToast}
+            onShowSignup={() => setAuthMode('signup')}
+          />
+        )}
+      </>
+    );
+  }
+
+  // The admin area is a separate screen with its own navigation. The server
+  // enforces the Admin role on every /api/admin route; this only renders it.
+  if (adminOpen && isAdminSession) {
+    return (
+      <>
+        <Toast toasts={toasts} onDismiss={dismissToast} />
+        <AdminApp
+          currentUser={currentUser}
+          onExit={closeAdmin}
+          onSignOut={handleSignOut}
           onShowToast={showToast}
         />
       </>
@@ -287,7 +458,11 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC]">
+    <div className={`min-h-screen bg-[#F8FAFC] app-shell ${chatOpen ? 'chat-open' : ''}`}>
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
+
       {/* Toast notifications */}
       <Toast toasts={toasts} onDismiss={dismissToast} />
 
@@ -296,25 +471,41 @@ export default function App() {
         activePage={activePage}
         setActivePage={setActivePage}
         patient={patient}
+        currentUser={displayUser}
         onOpenVoiceChat={() => setChatOpen(true)}
         mobileOpen={mobileSidebarOpen}
         setMobileOpen={setMobileSidebarOpen}
+        isAdmin={isAdminSession}
+        onOpenAdmin={openAdmin}
       />
 
       {/* Mobile Drawer Backdrop Overlay */}
       {mobileSidebarOpen && (
-        <div
-          className="fixed inset-0 bg-black/60 z-30 lg:hidden backdrop-blur-[2px] transition-opacity"
+        <button
+          type="button"
+          tabIndex={-1}
+          className="fixed inset-0 w-full h-full border-0 p-0 bg-black/60 z-30 lg:hidden backdrop-blur-[2px] transition-opacity cursor-default"
           onClick={() => setMobileSidebarOpen(false)}
-          aria-label="Close sidebar menu"
+          aria-label="Close navigation menu"
         />
       )}
 
       {/* Main Content Area */}
       <div className="main-content">
+        {/* Demo notice sits above the sticky bar so the header menus, which open
+            just below the bar, can never cover it. */}
+        <div
+          role="note"
+          className="w-full border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-[11px] font-semibold text-amber-900"
+        >
+          Demo · sample data only · do not enter real patient information
+        </div>
+
         <TopBar
           patient={patient}
-          currentUser={currentUser}
+          currentUser={displayUser}
+          roleId={personaRole || currentUser.role}
+          onSwitchRole={handleSwitchRole}
           onOpenNewEncounter={() => {
             setEncounterToView(null);
             setSoapModalOpen(true);
@@ -322,12 +513,12 @@ export default function App() {
           onNavigate={(page) => setActivePage(page)}
           onShowToast={showToast}
           onToggleMobileSidebar={() => setMobileSidebarOpen(!mobileSidebarOpen)}
+          mobileOpen={mobileSidebarOpen}
           onOpenChatWith={handleOpenChatWith}
           onSignOut={handleSignOut}
-          onSwitchRole={handleSwitchRole}
         />
 
-        <main className="flex-1 pb-16">
+        <main id="main-content" tabIndex={-1} className="flex-1">
           <div className="main-container">
             {activePage === 'dashboard' && (
               <DashboardView
@@ -353,6 +544,9 @@ export default function App() {
             {activePage === 'labs' && (
               <LabsView
                 labs={labs}
+                loading={dataState.loading}
+                error={dataState.error}
+                onRetry={handleRetryData}
                 onOpenUploadLab={() => setLabUploadOpen(true)}
                 onQuickAsk={handleQuickAsk}
               />
@@ -372,6 +566,9 @@ export default function App() {
             {activePage === 'encounters' && (
               <EncountersView
                 encounters={encounters}
+                loading={dataState.loading}
+                error={dataState.error}
+                onRetry={handleRetryData}
                 onOpenNewEncounter={() => {
                   setEncounterToView(null);
                   setSoapModalOpen(true);
@@ -387,8 +584,12 @@ export default function App() {
               <BillingView
                 patient={patient}
                 claims={claims}
+                loading={dataState.loading}
+                error={dataState.error}
+                onRetry={handleRetryData}
                 onOpenNewClaim={() => setClaimModalOpen(true)}
                 onOpenPriorAuth={() => setPriorAuthOpen(true)}
+                onShowToast={showToast}
               />
             )}
 
@@ -406,6 +607,10 @@ export default function App() {
               />
             )}
 
+            {activePage === 'evaluation' && (
+              <EvaluationView models={models} onShowToast={showToast} />
+            )}
+
             {activePage === 'settings' && (
               <SettingsView
                 patient={patient}
@@ -414,30 +619,19 @@ export default function App() {
                 onShowToast={showToast}
               />
             )}
-
-            {activePage === 'auth' && (
-              <AuthView
-                onAuthSuccess={handleAuthSuccess}
-                onNavigate={(page) => setActivePage(page)}
-                onShowToast={showToast}
-              />
-            )}
           </div>
         </main>
 
         {/* Persistent Legal & Clinical Disclaimer */}
         <footer className="border-t border-slate-200 bg-white">
-          <div className="main-container px-6 md:px-7 py-4 text-xs text-slate-500 flex flex-col sm:flex-row justify-between items-center gap-3">
-            <p className="flex items-center gap-2 text-center sm:text-left leading-relaxed">
-              <i className="fa-solid fa-shield-halved text-teal-600 flex-shrink-0" />
+          <div className="main-container px-4 sm:px-6 py-4 text-[11px] sm:text-xs text-slate-500">
+            <p className="flex items-start sm:items-center justify-center gap-2 text-center max-w-3xl mx-auto leading-relaxed">
+              <i className="fa-solid fa-circle-info text-amber-600 mt-0.5 sm:mt-0 flex-shrink-0" aria-hidden="true" />
               <span>
-                <strong>Nevrossa Health AI Suite:</strong> Healthcare Practice Management &amp; Revenue Cycle Management (RCM) platform. Real-time telemetry, SOAP EHR synthesis, and deterministic billing. Not a substitute for licensed clinical judgment.
+                <strong>Demo · sample data only.</strong> Do not enter real patient information. Not
+                a medical device or a substitute for licensed clinical judgment.
               </span>
             </p>
-            <div className="flex items-center gap-2 text-slate-400 font-mono text-[11px] whitespace-nowrap">
-              <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              <span>HIPAA 45 CFR § 164.312 Compliant</span>
-            </div>
           </div>
         </footer>
       </div>
@@ -485,14 +679,6 @@ export default function App() {
       <LabUploadModal
         isOpen={labUploadOpen}
         onClose={() => setLabUploadOpen(false)}
-        onShowToast={showToast}
-      />
-
-      <AuthModal
-        isOpen={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-        initialMode={authModalMode}
-        onAuthSuccess={handleAuthSuccess}
         onShowToast={showToast}
       />
     </div>

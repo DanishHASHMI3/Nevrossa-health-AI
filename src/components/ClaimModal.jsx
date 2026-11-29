@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
+import { useEscapeKey } from '../lib/useEscapeKey.js';
 
 export default function ClaimModal({ isOpen, onClose, onSubmitClaim, onShowToast }) {
   const [provider, setProvider] = useState('Cleveland Clinic Sports Medicine');
   const [cpt, setCpt] = useState('99214');
   const [billed, setBilled] = useState('185.00');
   const [icd, setIcd] = useState('M76.31 (Right IT Band)');
+
+  useEscapeKey(onClose, isOpen);
 
   if (!isOpen) return null;
 
@@ -24,17 +27,22 @@ export default function ClaimModal({ isOpen, onClose, onSubmitClaim, onShowToast
     <div className="modal-overlay" onClick={onClose}>
       <div
         className="modal-content !max-w-md"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="claim-modal-title"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="p-5 border-b border-slate-100 flex justify-between items-center">
-          <h3 className="font-bold text-base text-slate-900">
+          <h3 id="claim-modal-title" className="font-bold text-base text-slate-900">
             Submit Electronic Insurance Claim (837P)
           </h3>
           <button
+            type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-700 p-1"
+            className="icon-btn"
+            aria-label="Close claim form"
           >
-            <i className="fa-solid fa-xmark" />
+            <i className="fa-solid fa-xmark" aria-hidden="true" />
           </button>
         </div>
 

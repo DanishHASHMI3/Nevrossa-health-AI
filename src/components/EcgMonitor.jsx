@@ -117,7 +117,7 @@ export default function EcgMonitor({ onExportReport, onShowToast }) {
         <div className="flex items-center gap-3">
           <span className="flex items-center gap-1.5 text-emerald-400 font-bold">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-            LEAD II · REALTIME TELEMETRY
+            LEAD II · SIMULATED TELEMETRY
           </span>
           <span className="text-slate-400">25 mm/s · 10 mm/mV</span>
           <span className="text-slate-400">Filter: 0.05 - 150 Hz</span>
@@ -142,17 +142,27 @@ export default function EcgMonitor({ onExportReport, onShowToast }) {
           </span>
 
           <button
+            type="button"
             onClick={toggleStream}
+            aria-pressed={!isRunning}
             className="btn btn-secondary text-xs !bg-slate-800 !text-slate-200 hover:!bg-slate-700 !py-1 !px-2.5"
           >
-            <i className={`fa-solid ${isRunning ? 'fa-pause' : 'fa-play'} mr-1`} />
+            <i
+              className={`fa-solid ${isRunning ? 'fa-pause' : 'fa-play'} mr-1`}
+              aria-hidden="true"
+            />
             {isRunning ? 'Pause' : 'Resume'}
           </button>
         </div>
       </div>
 
       <div className="relative w-full overflow-hidden rounded bg-black/60">
-        <canvas ref={canvasRef} className="w-full h-44 block" />
+        <canvas
+          ref={canvasRef}
+          className="w-full h-44 block"
+          role="img"
+          aria-label="Simulated Lead II ECG waveform with live heart rate"
+        />
       </div>
     </div>
   );

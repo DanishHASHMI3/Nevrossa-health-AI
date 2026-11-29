@@ -1,6 +1,9 @@
 import React from 'react';
+import { useEscapeKey } from '../lib/useEscapeKey.js';
 
 export default function TelehealthModal({ isOpen, onClose, onShowToast }) {
+  useEscapeKey(onClose, isOpen);
+
   if (!isOpen) return null;
 
   const handleEndCall = () => {
@@ -12,20 +15,25 @@ export default function TelehealthModal({ isOpen, onClose, onShowToast }) {
     <div className="modal-overlay" onClick={onClose}>
       <div
         className="modal-content !max-w-3xl overflow-hidden bg-slate-950 text-white"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="telehealth-modal-title"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="p-4 border-b border-slate-800 flex justify-between items-center bg-slate-900">
           <div className="flex items-center gap-2.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse" />
-            <h3 className="font-bold text-sm text-white">
-              HIPAA Secure Video Call · Dr. Sarah Chen, MD (Sports Medicine)
+            <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse" aria-hidden="true" />
+            <h3 id="telehealth-modal-title" className="font-bold text-sm text-white">
+              Demo Video Call · sample data only
             </h3>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="text-slate-400 hover:text-white p-1"
+            aria-label="Close video call"
           >
-            <i className="fa-solid fa-xmark" />
+            <i className="fa-solid fa-xmark" aria-hidden="true" />
           </button>
         </div>
 
@@ -39,7 +47,7 @@ export default function TelehealthModal({ isOpen, onClose, onShowToast }) {
                 </div>
                 <p className="text-white text-xs font-bold">Dr. Sarah Chen, MD</p>
                 <p className="text-[10px] text-emerald-400">
-                  Audio / Video Encrypted (AES-256-GCM)
+                  Demo session · do not enter real patient information
                 </p>
               </div>
               <div className="absolute bottom-2 left-2 bg-black/60 px-2 py-0.5 rounded text-[10px] text-white font-mono">
@@ -65,29 +73,35 @@ export default function TelehealthModal({ isOpen, onClose, onShowToast }) {
           {/* Call Controls */}
           <div className="flex items-center justify-center gap-3 pt-2">
             <button
+              type="button"
               onClick={() => onShowToast('Microphone toggled', 'info')}
               className="w-10 h-10 rounded-full bg-slate-800 text-white flex items-center justify-center hover:bg-slate-700 transition"
-              title="Toggle Mic"
+              title="Toggle microphone"
+              aria-label="Toggle microphone"
             >
-              <i className="fa-solid fa-microphone" />
+              <i className="fa-solid fa-microphone" aria-hidden="true" />
             </button>
             <button
+              type="button"
               onClick={() => onShowToast('Camera toggled', 'info')}
               className="w-10 h-10 rounded-full bg-slate-800 text-white flex items-center justify-center hover:bg-slate-700 transition"
-              title="Toggle Camera"
+              title="Toggle camera"
+              aria-label="Toggle camera"
             >
-              <i className="fa-solid fa-video" />
+              <i className="fa-solid fa-video" aria-hidden="true" />
             </button>
             <button
+              type="button"
               onClick={() =>
                 onShowToast('Diagnostic telemetry shared with provider', 'info')
               }
               className="w-10 h-10 rounded-full bg-slate-800 text-white flex items-center justify-center hover:bg-slate-700 transition"
-              title="Share Telemetry"
+              title="Share telemetry"
+              aria-label="Share telemetry"
             >
-              <i className="fa-solid fa-desktop" />
+              <i className="fa-solid fa-desktop" aria-hidden="true" />
             </button>
-            <button
+            <button type="button"
               onClick={handleEndCall}
               className="btn btn-danger text-xs !py-2.5 !px-5 font-bold"
             >

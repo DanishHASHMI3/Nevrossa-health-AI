@@ -7,8 +7,10 @@ export default function TopBar({
   onNavigate,
   onShowToast,
   onToggleMobileSidebar,
+  mobileOpen = false,
   onOpenChatWith,
   onSignOut,
+  roleId,
   onSwitchRole,
 }) {
   const [searchVal, setSearchVal] = useState('');
@@ -58,7 +60,7 @@ export default function TopBar({
     setActiveDropdown((prev) => (prev === id ? null : id));
   };
 
-  // Close dropdowns on outside click
+  // Close dropdowns on outside click or Escape
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (
@@ -72,8 +74,18 @@ export default function TopBar({
         setSearchOpen(false);
       }
     };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setActiveDropdown(null);
+        setSearchOpen(false);
+      }
+    };
     document.addEventListener('click', handleClickOutside);
-    return () => document.removeEventListener('click', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('click', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   const clearNotifications = () => {
@@ -84,19 +96,24 @@ export default function TopBar({
   return (
     <header className="top-bar">
       {/* Mobile Toggle & Search */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 min-w-0">
         <button
+          type="button"
           onClick={onToggleMobileSidebar}
           className="lg:hidden w-9 h-9 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-700"
-          title="Toggle Navigation Menu"
+          title="Toggle navigation menu"
+          aria-label="Toggle navigation menu"
+          aria-expanded={Boolean(mobileOpen)}
+          aria-controls="primary-sidebar"
         >
-          <i className="fa-solid fa-bars text-base" />
+          <i className="fa-solid fa-bars text-base" aria-hidden="true" />
         </button>
 
         <div className="search-box relative" ref={searchRef}>
           <i className="fa-solid fa-magnifying-glass text-slate-400 text-sm" />
           <input
-            type="text"
+            type="search"
+            aria-label="Search the suite"
             placeholder="Global search: symptoms, codes, tests, workouts..."
             value={searchVal}
             onChange={(e) => handleSearchChange(e.target.value)}
@@ -111,17 +128,21 @@ export default function TopBar({
                 </div>
               ) : (
                 searchResults.map((m, idx) => (
-                  <div
+                  <button
                     key={idx}
+                    type="button"
                     onClick={() => handleSelectSearchResult(m.page)}
-                    className="p-2.5 hover:bg-slate-50 cursor-pointer border-b border-slate-100 flex items-center justify-between"
+                    className="w-full text-left p-2.5 hover:bg-slate-50 cursor-pointer border-b border-slate-100 flex items-center justify-between"
                   >
                     <div>
                       <p className="text-xs font-bold text-slate-800">{m.label}</p>
                       <span className="text-[10px] text-blue-600 font-semibold">{m.category}</span>
                     </div>
-                    <i className="fa-solid fa-arrow-right text-[10px] text-slate-300" />
-                  </div>
+                    <i
+                      className="fa-solid fa-arrow-right text-[10px] text-slate-300"
+                      aria-hidden="true"
+                    />
+                  </button>
                 ))
               )}
             </div>
@@ -130,29 +151,29 @@ export default function TopBar({
       </div>
 
       {/* Action Controls & Dropdowns */}
-      <div className="flex items-center gap-2" ref={dropdownRef}>
-        {/* Status Pill */}
-        <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 bg-emerald-50 border border-emerald-200 rounded-full text-emerald-800 text-xs font-semibold mr-1">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          Neural Engine: 18ms Latency
-        </div>
-
+      <div className="flex items-center gap-2 flex-shrink-0">
         {/* Quick Action: Instant SOAP */}
         <button
+          type="button"
           onClick={onOpenNewEncounter}
-          className="btn btn-primary text-xs !py-2"
+          className="btn btn-primary text-xs !py-2 whitespace-nowrap"
         >
-          <i className="fa-solid fa-plus mr-1" />
-          New SOAP Encounter
+          <i className="fa-solid fa-plus mr-1" aria-hidden="true" />
+          <span className="hidden md:inline">New SOAP Encounter</span>
+          <span className="md:hidden">New SOAP</span>
         </button>
 
         {/* Notifications */}
-        <div className="relative">
+        <div>
           <button
+            type="button"
             className="dropdown-trigger relative w-9 h-9 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-600"
             onClick={() => toggleDropdown('notif')}
+            aria-label={`Notifications${hasUnreadNotifs ? ' (unread)' : ''}`}
+            aria-haspopup="true"
+            aria-expanded={activeDropdown === 'notif'}
           >
-            <i className="fa-regular fa-bell" />
+            <i className="fa-regular fa-bell" aria-hidden="true" />
             {hasUnreadNotifs && (
               <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full" />
             )}
@@ -160,11 +181,11 @@ export default function TopBar({
 
           {activeDropdown === 'notif' && (
             <div className="dropdown-menu">
-              <div className="p-3 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+              <div className="p-3 rounded-xl border-b border-slate-100 flex justify-between items-center bg-slate-50">
                 <h4 className="text-xs font-bold uppercase text-slate-600 tracking-wider">
                   Clinical Alerts (3)
                 </h4>
-                <button
+                <button type="button"
                   onClick={clearNotifications}
                   className="text-xs text-blue-600 font-semibold hover:underline"
                 >
@@ -173,10 +194,19 @@ export default function TopBar({
               </div>
               <div className="p-1 text-sm divide-y divide-slate-100">
                 <div
-                  className="p-2.5 hover:bg-slate-50 cursor-pointer"
+                  role="button"
+                  tabIndex={0}
+                  className="p-2.5 hover:bg-slate-50 focus:bg-slate-50 cursor-pointer"
                   onClick={() => {
                     onNavigate('vitals');
                     setActiveDropdown(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onNavigate('vitals');
+                      setActiveDropdown(null);
+                    }
                   }}
                 >
                   <p className="font-semibold text-xs text-amber-700">
@@ -188,10 +218,19 @@ export default function TopBar({
                   <span className="text-[10px] text-slate-400">12 min ago</span>
                 </div>
                 <div
-                  className="p-2.5 hover:bg-slate-50 cursor-pointer"
+                  role="button"
+                  tabIndex={0}
+                  className="p-2.5 hover:bg-slate-50 focus:bg-slate-50 cursor-pointer"
                   onClick={() => {
                     onNavigate('labs');
                     setActiveDropdown(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onNavigate('labs');
+                      setActiveDropdown(null);
+                    }
                   }}
                 >
                   <p className="font-semibold text-xs text-emerald-700">
@@ -203,10 +242,19 @@ export default function TopBar({
                   <span className="text-[10px] text-slate-400">2 hours ago</span>
                 </div>
                 <div
-                  className="p-2.5 hover:bg-slate-50 cursor-pointer"
+                  role="button"
+                  tabIndex={0}
+                  className="p-2.5 hover:bg-slate-50 focus:bg-slate-50 cursor-pointer"
                   onClick={() => {
                     onNavigate('billing');
                     setActiveDropdown(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onNavigate('billing');
+                      setActiveDropdown(null);
+                    }
                   }}
                 >
                   <p className="font-semibold text-xs text-blue-700">
@@ -223,22 +271,26 @@ export default function TopBar({
         </div>
 
         {/* Messages */}
-        <div className="relative">
+        <div>
           <button
+            type="button"
             className="dropdown-trigger relative w-9 h-9 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-600"
             onClick={() => toggleDropdown('msg')}
+            aria-label="Doctor inbox"
+            aria-haspopup="true"
+            aria-expanded={activeDropdown === 'msg'}
           >
-            <i className="fa-regular fa-envelope" />
+            <i className="fa-regular fa-envelope" aria-hidden="true" />
             <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-blue-500 rounded-full" />
           </button>
 
           {activeDropdown === 'msg' && (
             <div className="dropdown-menu">
-              <div className="p-3 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+              <div className="p-3 rounded-xl border-b border-slate-100 flex justify-between items-center bg-slate-50">
                 <h4 className="text-xs font-bold uppercase text-slate-600 tracking-wider">
                   Doctor Inbox
                 </h4>
-                <button
+                <button type="button"
                   onClick={() => {
                     onOpenChatWith('Dr. Sarah Chen');
                     setActiveDropdown(null);
@@ -250,10 +302,19 @@ export default function TopBar({
               </div>
               <div className="divide-y divide-slate-100 text-xs">
                 <div
-                  className="p-3 hover:bg-slate-50 cursor-pointer flex gap-3"
+                  role="button"
+                  tabIndex={0}
+                  className="p-3 hover:bg-slate-50 focus:bg-slate-50 cursor-pointer flex gap-3"
                   onClick={() => {
                     onOpenChatWith('Dr. Sarah Chen');
                     setActiveDropdown(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onOpenChatWith('Dr. Sarah Chen');
+                      setActiveDropdown(null);
+                    }
                   }}
                 >
                   <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-700 font-bold flex items-center justify-center flex-shrink-0">
@@ -270,10 +331,19 @@ export default function TopBar({
                   </div>
                 </div>
                 <div
-                  className="p-3 hover:bg-slate-50 cursor-pointer flex gap-3"
+                  role="button"
+                  tabIndex={0}
+                  className="p-3 hover:bg-slate-50 focus:bg-slate-50 cursor-pointer flex gap-3"
                   onClick={() => {
                     onOpenChatWith('Coach Mike');
                     setActiveDropdown(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onOpenChatWith('Coach Mike');
+                      setActiveDropdown(null);
+                    }
                   }}
                 >
                   <div className="w-8 h-8 rounded-full bg-orange-100 text-orange-700 font-bold flex items-center justify-center flex-shrink-0">
@@ -295,24 +365,19 @@ export default function TopBar({
         </div>
 
         {/* User Menu Trigger & Dropdown */}
-        <div className="relative">
+        <div>
           <button
-            className="dropdown-trigger flex items-center gap-2 pl-2 pr-2.5 py-1.5 rounded-xl hover:bg-slate-100/90 active:bg-slate-200/70 border border-transparent hover:border-slate-200 transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-teal-500"
+            type="button"
+            className="dropdown-trigger flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-xl hover:bg-slate-100/90 active:bg-slate-200/70 border border-transparent hover:border-slate-200 transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-teal-500"
             onClick={() => toggleDropdown('profile')}
-            aria-label="User Profile and Role Menu"
+            aria-label="User profile menu"
+            aria-haspopup="true"
             aria-expanded={activeDropdown === 'profile'}
           >
             {/* Avatar with status indicator */}
             <div className="relative flex-shrink-0">
               <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-600 via-teal-600 to-teal-400 text-white font-bold text-xs flex items-center justify-center shadow-sm">
-                {currentUser?.avatarInitials ||
-                  (patient?.name
-                    ? patient.name
-                        .split(' ')
-                        .map((n) => n[0])
-                        .slice(0, 2)
-                        .join('')
-                    : 'SC')}
+                {currentUser?.avatarInitials || 'NU'}
               </div>
               <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white" />
             </div>
@@ -320,52 +385,58 @@ export default function TopBar({
             {/* Name & Role Badge (hidden on extra small screens, visible sm+) */}
             <div className="hidden sm:flex flex-col text-left leading-tight">
               <span className="text-xs font-bold text-slate-800 truncate max-w-[130px]">
-                {currentUser?.name || patient?.name || 'Dr. Sarah Chen, MD'}
+                {currentUser?.name || 'Signed-in user'}
               </span>
-              <span className="text-[10px] font-semibold text-teal-600 tracking-wide flex items-center gap-1">
-                <span>{currentUser?.role || 'Doctor'}</span>
-                <span className="text-slate-300">·</span>
-                <span className="text-slate-400 font-normal">{currentUser?.roleBadge || 'Attending'}</span>
+              <span className="text-[10px] font-semibold text-teal-600 tracking-wide flex items-center gap-1 whitespace-nowrap">
+                <span>{currentUser?.role || 'Clinical staff'}</span>
+                {currentUser?.roleBadge && (
+                  <>
+                    <span className="text-slate-300">·</span>
+                    <span className="text-slate-400 font-normal">{currentUser.roleBadge}</span>
+                  </>
+                )}
               </span>
             </div>
 
-            {/* Animated Chevron */}
-            <i
-              className={`fa-solid fa-chevron-down text-[10px] text-slate-400 transition-transform duration-200 ${
+            {/* Chevron (inline SVG so it never renders empty) */}
+            <svg
+              viewBox="0 0 20 20"
+              fill="currentColor"
+              aria-hidden="true"
+              className={`w-3.5 h-3.5 text-slate-500 transition-transform duration-200 ${
                 activeDropdown === 'profile' ? 'rotate-180 text-teal-600' : ''
               }`}
-            />
+            >
+              <path
+                fillRule="evenodd"
+                d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+                clipRule="evenodd"
+              />
+            </svg>
           </button>
 
           {activeDropdown === 'profile' && (
-            <div className="dropdown-menu right-0 w-72 sm:w-80 max-w-[calc(100vw-24px)] shadow-2xl border border-slate-200 rounded-2xl overflow-hidden bg-white z-50">
+            <div className="dropdown-menu w-72 sm:w-80 max-w-[calc(100vw-24px)] shadow-2xl border border-slate-200 rounded-2xl overflow-hidden bg-white z-50">
               {/* Profile Card Header */}
-              <div className="p-4 bg-gradient-to-br from-[#0A1628] to-[#1E293B] text-white">
+              <div className="p-4 rounded-xl bg-gradient-to-br from-[#0A1628] to-[#1E293B] text-white">
                 <div className="flex items-center gap-3">
                   <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-blue-500 to-teal-400 text-white font-bold text-sm flex items-center justify-center shadow-lg shadow-teal-500/25 flex-shrink-0">
-                    {currentUser?.avatarInitials ||
-                      (patient?.name
-                        ? patient.name
-                            .split(' ')
-                            .map((n) => n[0])
-                            .slice(0, 2)
-                            .join('')
-                        : 'SC')}
+                    {currentUser?.avatarInitials || 'NU'}
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="font-bold text-sm text-white truncate leading-tight">
-                      {currentUser?.name || patient?.name || 'Dr. Sarah Chen, MD'}
+                      {currentUser?.name || 'Signed-in user'}
                     </p>
                     <p className="text-[11px] text-slate-300 truncate mt-0.5">
-                      {currentUser?.email || 'sarah.chen@nevrossa.health'}
+                      {currentUser?.email || 'No email on session'}
                     </p>
                     <div className="flex items-center gap-1.5 mt-1.5">
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-teal-400/20 text-teal-300 border border-teal-400/30">
                         <i className="fa-solid fa-user-doctor text-[9px]" />
-                        {currentUser?.role || 'Doctor'}
+                        {currentUser?.role || 'Clinical staff'}
                       </span>
                       <span className="text-[10px] text-slate-400 font-mono">
-                        Active · HIPAA 2FA
+                        Demo session
                       </span>
                     </div>
                   </div>
@@ -373,7 +444,7 @@ export default function TopBar({
               </div>
 
               {/* Navigation & Action Links */}
-              <div className="p-2 text-xs">
+              <div className="p-2 text-xs space-y-2">
                 {/* Settings Link */}
                 <button
                   type="button"
@@ -410,72 +481,75 @@ export default function TopBar({
                     </div>
                     <div>
                       <p className="font-semibold text-slate-800 text-xs">Audit &amp; Records</p>
-                      <p className="text-[10px] text-slate-400">HIPAA access history &amp; telemetry</p>
+                      <p className="text-[10px] text-slate-400">Demo access history &amp; telemetry</p>
                     </div>
                   </div>
                   <i className="fa-solid fa-chevron-right text-[10px] text-slate-300 group-hover:text-slate-500 transition" />
                 </button>
 
-                {/* Switch Role Submenu */}
-                <div className="mt-2 pt-2 border-t border-slate-100">
+                {/* Switch Role (demo personas) */}
+                <div className="pt-2 border-t border-slate-100">
                   <div className="px-2.5 py-1 flex items-center justify-between">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                       Switch Role
                     </span>
-                    <span className="text-[9px] font-mono text-slate-400">Instant Toggle</span>
+                    <span className="text-[9px] font-mono text-slate-400">Demo persona</span>
                   </div>
-                  <div className="space-y-1 mt-1">
+                  <div className="space-y-2 mt-1" role="group" aria-label="Switch demo role">
                     {[
                       {
                         id: 'Doctor',
-                        name: 'Dr. Sarah Chen, MD',
-                        role: 'Doctor',
-                        badge: 'Attending Clinician',
+                        name: 'Dr. Demo Clinician',
                         icon: 'fa-user-doctor',
                       },
                       {
                         id: 'Billing Staff',
                         name: 'Marcus Vance',
-                        role: 'Billing Staff',
-                        badge: 'Revenue Cycle Officer',
                         icon: 'fa-file-invoice-dollar',
                       },
                       {
                         id: 'Patient',
                         name: 'Alex Morgan',
-                        role: 'Patient',
-                        badge: 'Insured Member',
                         icon: 'fa-hospital-user',
                       },
                     ].map((r) => {
-                      const isActive = (currentUser?.role || 'Doctor') === r.id;
+                      const isActive = (roleId || currentUser?.role) === r.id;
                       return (
                         <button
                           key={r.id}
                           type="button"
+                          aria-pressed={isActive}
                           onClick={() => {
                             onSwitchRole?.(r.id);
                             setActiveDropdown(null);
                           }}
-                          className={`w-full p-2 rounded-xl text-left flex items-center justify-between transition cursor-pointer ${
+                          className={`w-full p-2.5 rounded-xl text-left flex items-center justify-between transition cursor-pointer ${
                             isActive
-                              ? 'bg-teal-50 border border-teal-200/80 text-teal-900 font-semibold shadow-xs'
+                              ? 'bg-teal-50 border border-teal-200/80 text-teal-900 font-semibold'
                               : 'hover:bg-slate-50 text-slate-700 border border-transparent'
                           }`}
                         >
-                          <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="flex items-center gap-2.5 min-w-0">
                             <i
                               className={`fa-solid ${r.icon} text-xs w-4 flex-shrink-0 ${
                                 isActive ? 'text-teal-600' : 'text-slate-400'
                               }`}
+                              aria-hidden="true"
                             />
-                            <div className="truncate">
-                              <p className="text-xs leading-tight font-semibold truncate">{r.role}</p>
-                              <p className="text-[10px] text-slate-400 truncate">{r.name}</p>
-                            </div>
-                          </div>
+                            <span className="truncate">
+                              <span className="block text-xs leading-tight font-semibold">
+                                {r.id}
+                              </span>
+                              <span className="block text-[10px] text-slate-400 truncate">
+                                {r.name}
+                              </span>
+                            </span>
+                          </span>
                           {isActive && (
-                            <i className="fa-solid fa-circle-check text-xs text-teal-600 flex-shrink-0 ml-2" />
+                            <i
+                              className="fa-solid fa-circle-check text-xs text-teal-600 flex-shrink-0 ml-2"
+                              aria-hidden="true"
+                            />
                           )}
                         </button>
                       );
@@ -484,7 +558,7 @@ export default function TopBar({
                 </div>
 
                 {/* Sign Out Action */}
-                <div className="mt-2 pt-2 border-t border-slate-100">
+                <div className="pt-2 border-t border-slate-100">
                   <button
                     type="button"
                     onClick={() => {

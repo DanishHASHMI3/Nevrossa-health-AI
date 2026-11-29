@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Chart, registerables } from 'chart.js';
 import EcgMonitor from '../components/EcgMonitor.jsx';
+import { downloadTextFile } from '../lib/download.js';
 
 Chart.register(...registerables);
 
@@ -82,25 +83,38 @@ export default function VitalsView({ onShowToast }) {
   }, [dayWindow]);
 
   const handleExportTelemetry = () => {
-    onShowToast('Generating 12-page telemetry PDF report...', 'info');
-    setTimeout(() => {
-      onShowToast('Telemetry report exported successfully', 'success');
-    }, 800);
+    const slice = fullData.slice(30 - dayWindow);
+    const report = {
+      generatedAt: new Date().toISOString(),
+      note: 'Nevrossa demo export — sample data only. Not a clinical document.',
+      windowDays: dayWindow,
+      metric: 'HRV RMSSD (ms)',
+      baseline: 55,
+      series: slice.map((value, index) => ({
+        day: `D-${dayWindow - index}`,
+        hrvRmssd: value,
+      })),
+    };
+
+    downloadTextFile(
+      `nevrossa-telemetry-${dayWindow}d.json`,
+      JSON.stringify(report, null, 2),
+      'application/json;charset=utf-8'
+    );
+    onShowToast('Telemetry exported as a JSON file (sample data).', 'success');
   };
 
   return (
-    <div className="p-7 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="page">
+      <div className="page-header">
         <div>
-          <p className="card-title">Real-Time Autonomic Telemetry</p>
-          <h1 className="text-2xl font-black text-slate-900">
-            Continuous Vitals & Lead II ECG
-          </h1>
+          <p className="card-title">Simulated Autonomic Telemetry · Sample Data</p>
+          <h1 className="page-heading">Continuous Vitals &amp; Lead II ECG</h1>
         </div>
         <div className="flex gap-2">
-          <button onClick={handleExportTelemetry} className="btn btn-primary text-xs">
-            <i className="fa-solid fa-file-pdf mr-1.5" />
-            Export Telemetry Dossier
+          <button type="button" onClick={handleExportTelemetry} className="btn btn-primary text-xs">
+            <i className="fa-solid fa-download" aria-hidden="true" />
+            Export Telemetry (JSON)
           </button>
         </div>
       </div>
@@ -167,9 +181,9 @@ export default function VitalsView({ onShowToast }) {
       <div className="card">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
           <div>
-            <h3 className="font-bold text-slate-900">
-              30-Day Autonomic Trend: HRV (RMSSD) vs Mean Baseline
-            </h3>
+            <h2 className="font-bold text-slate-900">
+              Autonomic Trend: HRV (RMSSD) vs Mean Baseline
+            </h2>
             <p className="text-xs text-slate-500">
               Track longitudinal balance between sympathetic arousal and vagal reactivation.
             </p>
@@ -178,6 +192,7 @@ export default function VitalsView({ onShowToast }) {
             {[7, 14, 30].map((d) => (
               <button
                 key={d}
+                type="button"
                 onClick={() => setDayWindow(d)}
                 className={`btn ${
                   dayWindow === d ? 'btn-primary' : 'btn-outline'
@@ -190,7 +205,11 @@ export default function VitalsView({ onShowToast }) {
         </div>
 
         <div className="h-64 relative">
-          <canvas ref={chartRef} />
+          <canvas
+            ref={chartRef}
+            role="img"
+            aria-label={`30-day HRV trend over the last ${dayWindow} days compared with the 55 ms baseline`}
+          />
         </div>
       </div>
     </div>

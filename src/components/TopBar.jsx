@@ -60,6 +60,13 @@ export default function TopBar({
     setActiveDropdown((prev) => (prev === id ? null : id));
   };
 
+  // Hide the floating chat button while a header menu is open so it can never
+  // overlap the menu's lower rows.
+  useEffect(() => {
+    document.body.classList.toggle('dropdown-open', Boolean(activeDropdown));
+    return () => document.body.classList.remove('dropdown-open');
+  }, [activeDropdown]);
+
   // Close dropdowns on outside click or Escape
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -95,8 +102,9 @@ export default function TopBar({
 
   return (
     <header className="top-bar">
-      {/* Mobile Toggle & Search */}
-      <div className="flex items-center gap-3 min-w-0">
+      {/* Mobile navigation toggle. The global search is a sibling so the phone
+          layout can drop it onto its own row instead of squeezing it. */}
+      <div className="top-bar-left">
         <button
           type="button"
           onClick={onToggleMobileSidebar}
@@ -108,8 +116,9 @@ export default function TopBar({
         >
           <i className="fa-solid fa-bars text-base" aria-hidden="true" />
         </button>
+      </div>
 
-        <div className="search-box relative" ref={searchRef}>
+      <div className="search-box relative" ref={searchRef}>
           <i className="fa-solid fa-magnifying-glass text-slate-400 text-sm" />
           <input
             type="search"
@@ -147,11 +156,10 @@ export default function TopBar({
               )}
             </div>
           )}
-        </div>
       </div>
 
       {/* Action Controls & Dropdowns */}
-      <div className="flex items-center gap-2 flex-shrink-0">
+      <div className="top-bar-actions">
         {/* Quick Action: Instant SOAP */}
         <button
           type="button"
@@ -416,9 +424,9 @@ export default function TopBar({
           </button>
 
           {activeDropdown === 'profile' && (
-            <div className="dropdown-menu w-72 sm:w-80 max-w-[calc(100vw-24px)] shadow-2xl border border-slate-200 rounded-2xl overflow-hidden bg-white z-50">
+            <div className="dropdown-menu dropdown-menu-profile w-72 sm:w-80 max-w-[calc(100vw-24px)] shadow-2xl border border-slate-200 rounded-2xl overflow-hidden bg-white z-50">
               {/* Profile Card Header */}
-              <div className="p-4 rounded-xl bg-gradient-to-br from-[#0A1628] to-[#1E293B] text-white">
+              <div className="p-3 rounded-xl bg-gradient-to-br from-[#0A1628] to-[#1E293B] text-white">
                 <div className="flex items-center gap-3">
                   <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-blue-500 to-teal-400 text-white font-bold text-sm flex items-center justify-center shadow-lg shadow-teal-500/25 flex-shrink-0">
                     {currentUser?.avatarInitials || 'NU'}
@@ -444,7 +452,7 @@ export default function TopBar({
               </div>
 
               {/* Navigation & Action Links */}
-              <div className="p-2 text-xs space-y-2">
+              <div className="dropdown-menu-scroll p-2 pt-1.5 text-xs space-y-1">
                 {/* Settings Link */}
                 <button
                   type="button"
@@ -452,7 +460,7 @@ export default function TopBar({
                     onNavigate('settings');
                     setActiveDropdown(null);
                   }}
-                  className="w-full p-2.5 hover:bg-slate-50 rounded-xl cursor-pointer flex items-center justify-between text-slate-700 transition group text-left"
+                  className="w-full p-2 hover:bg-slate-50 rounded-xl cursor-pointer flex items-center justify-between text-slate-700 transition group text-left"
                 >
                   <div className="flex items-center gap-2.5">
                     <div className="w-7 h-7 rounded-lg bg-slate-100 flex items-center justify-center text-slate-600 group-hover:bg-teal-50 group-hover:text-teal-600 transition">
@@ -473,7 +481,7 @@ export default function TopBar({
                     onNavigate('records');
                     setActiveDropdown(null);
                   }}
-                  className="w-full p-2.5 hover:bg-slate-50 rounded-xl cursor-pointer flex items-center justify-between text-slate-700 transition group text-left"
+                  className="w-full p-2 hover:bg-slate-50 rounded-xl cursor-pointer flex items-center justify-between text-slate-700 transition group text-left"
                 >
                   <div className="flex items-center gap-2.5">
                     <div className="w-7 h-7 rounded-lg bg-slate-100 flex items-center justify-center text-slate-600 group-hover:bg-blue-50 group-hover:text-blue-600 transition">
@@ -488,14 +496,14 @@ export default function TopBar({
                 </button>
 
                 {/* Switch Role (demo personas) */}
-                <div className="pt-2 border-t border-slate-100">
-                  <div className="px-2.5 py-1 flex items-center justify-between">
+                <div className="pt-1.5 border-t border-slate-100">
+                  <div className="px-2 py-0.5 flex items-center justify-between">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                       Switch Role
                     </span>
                     <span className="text-[9px] font-mono text-slate-400">Demo persona</span>
                   </div>
-                  <div className="space-y-2 mt-1" role="group" aria-label="Switch demo role">
+                  <div className="space-y-1 mt-0.5" role="group" aria-label="Switch demo role">
                     {[
                       {
                         id: 'Doctor',
@@ -523,7 +531,7 @@ export default function TopBar({
                             onSwitchRole?.(r.id);
                             setActiveDropdown(null);
                           }}
-                          className={`w-full p-2.5 rounded-xl text-left flex items-center justify-between transition cursor-pointer ${
+                          className={`w-full p-2 rounded-xl text-left flex items-center justify-between transition cursor-pointer ${
                             isActive
                               ? 'bg-teal-50 border border-teal-200/80 text-teal-900 font-semibold'
                               : 'hover:bg-slate-50 text-slate-700 border border-transparent'
@@ -556,26 +564,26 @@ export default function TopBar({
                     })}
                   </div>
                 </div>
+              </div>
 
-                {/* Sign Out Action */}
-                <div className="pt-2 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveDropdown(null);
-                      onSignOut?.();
-                    }}
-                    className="w-full p-2.5 hover:bg-rose-50 rounded-xl cursor-pointer flex items-center gap-2.5 text-rose-600 font-semibold transition group text-left"
-                  >
-                    <div className="w-7 h-7 rounded-lg bg-rose-50 group-hover:bg-rose-100 flex items-center justify-center text-rose-600 transition flex-shrink-0">
-                      <i className="fa-solid fa-arrow-right-from-bracket text-xs" />
-                    </div>
-                    <div>
-                      <p className="text-xs leading-tight font-semibold">Sign Out</p>
-                      <p className="text-[10px] text-rose-400 font-normal">Lock clinical session &amp; return to login</p>
-                    </div>
-                  </button>
-                </div>
+              {/* Sign Out Action (pinned footer, always visible) */}
+              <div className="dropdown-menu-footer p-2 text-xs border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveDropdown(null);
+                    onSignOut?.();
+                  }}
+                  className="w-full p-2 hover:bg-rose-50 rounded-xl cursor-pointer flex items-center gap-2.5 text-rose-600 font-semibold transition group text-left"
+                >
+                  <div className="w-7 h-7 rounded-lg bg-rose-50 group-hover:bg-rose-100 flex items-center justify-center text-rose-600 transition flex-shrink-0">
+                    <i className="fa-solid fa-arrow-right-from-bracket text-xs" />
+                  </div>
+                  <div>
+                    <p className="text-xs leading-tight font-semibold">Sign Out</p>
+                    <p className="text-[10px] text-rose-400 font-normal">Lock clinical session &amp; return to login</p>
+                  </div>
+                </button>
               </div>
             </div>
           )}

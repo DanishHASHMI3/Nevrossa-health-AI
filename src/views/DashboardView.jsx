@@ -571,7 +571,7 @@ export default function DashboardView({
   }, [chartMetric, dateRange]);
 
   return (
-    <div className="p-6 md:p-8 space-y-6 max-w-[1680px] mx-auto">
+    <div className="page">
       {/* ====================================================================
           TOP CLINICAL HEADER & SYNCHRONIZATION BAR
           ==================================================================== */}
@@ -668,7 +668,7 @@ export default function DashboardView({
 
         {/* Patient Cohort Selector Card */}
         <div className="card bg-white border border-slate-200">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-3">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
             <div className="flex items-center gap-2">
               <i className="fa-solid fa-hospital-user text-teal-600 text-sm" />
               <h2 className="text-sm font-bold uppercase tracking-wider text-slate-800">
@@ -684,7 +684,7 @@ export default function DashboardView({
                 placeholder="Search name, ID, diagnosis..."
                 value={cohortSearch}
                 onChange={(e) => setCohortSearch(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-teal-500 transition"
+                className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-teal-500 transition"
               />
               {cohortSearch && (
                 <button
@@ -725,7 +725,7 @@ export default function DashboardView({
           </div>
 
           {/* Cohort Chips List */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-44 overflow-y-auto pr-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 max-h-44 overflow-y-auto pr-1">
             {filteredCohort.length === 0 ? (
               <div className="col-span-full py-4 text-center text-xs text-slate-400">
                 No patients match "{cohortSearch}". <button type="button" onClick={() => { setCohortSearch(''); setCohortFilter('all'); }} className="text-teal-600 font-bold hover:underline">Reset Filters</button>

@@ -344,12 +344,6 @@ blockquote {
   margin-right: auto;
 }
 
-@media (max-width: 640px) {
-  .top-bar {
-    padding: 10px 14px;
-  }
-}
-
 @media (max-width: 1024px) {
   .sidebar {
     transform: translateX(-100%);
@@ -382,28 +376,69 @@ blockquote {
   z-index: 30;
 }
 
+/* Header groups are separate flex items so the phone layout can reflow them
+   into two rows (see the 640px block below) instead of crushing the search. */
+.top-bar-left,
+.top-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.top-bar-left {
+  gap: 12px;
+  min-width: 0;
+}
+
 .search-box {
   background: #F1F5F9;
   border-radius: 12px;
   padding: 8px 14px;
   display: flex;
   align-items: center;
-  flex: 0 1 380px;
+  flex: 1 1 380px;
   min-width: 0;
-  max-width: 100%;
+  max-width: 420px;
   border: 1px solid transparent;
   transition: all 0.2s;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 900px) {
   .search-box {
-    width: 220px;
+    flex-basis: 240px;
   }
 }
 
-@media (max-width: 480px) {
+/* Phones: navigation and actions share the first row, the global search gets a
+   full-width second row. Two rows beat one where the search field was squeezed
+   to a ~40px sliver and overlapped the "New SOAP" button. */
+@media (max-width: 640px) {
+  .top-bar {
+    padding: 10px 14px;
+    row-gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .top-bar-left {
+    order: 1;
+  }
+
+  .top-bar-actions {
+    order: 2;
+    margin-left: auto;
+    gap: 6px;
+  }
+
   .search-box {
-    width: 160px;
+    order: 3;
+    flex: 1 1 100%;
+    max-width: none;
+    padding: 9px 12px;
+  }
+
+  .search-box input {
+    margin-left: 8px;
   }
 }
 
@@ -422,6 +457,8 @@ blockquote {
   min-width: 0;
   font-size: 13.5px;
   color: var(--text);
+  /* Long placeholders fade out instead of being sliced mid-word. */
+  text-overflow: ellipsis;
 }
 
 /* Dropdowns */
@@ -438,11 +475,38 @@ blockquote {
     box-shadow: 0 16px 40px -8px rgba(0, 0, 0, 0.15);
     width: 380px;
     max-width: calc(100vw - 24px);
-    max-height: min(520px, calc(100dvh - 96px));
+    max-height: calc(100vh - 100px);
+    max-height: calc(100dvh - 100px);
     overflow-y: auto;
     padding: 8px;
     z-index: 100;
     animation: dropAnim 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  /* Profile menu: fixed header/footer with a scrollable middle section so the
+     Sign Out action stays visible at the bottom of the menu. */
+  .dropdown-menu-profile {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .dropdown-menu-profile .dropdown-menu-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .dropdown-menu-profile > :first-child {
+    flex-shrink: 0;
+  }
+
+  .dropdown-menu-profile .dropdown-menu-footer {
+    flex-shrink: 0;
+    background: #fff;
   }
 
   /* Full-width sheet under the sticky header on phones. */
@@ -593,10 +657,18 @@ blockquote {
   justify-content: center;
   cursor: pointer;
   box-shadow: 0 10px 25px rgba(0, 102, 204, 0.4);
-  transition: transform 0.2s, box-shadow 0.2s;
+  transition: transform 0.2s, box-shadow 0.2s, opacity 0.15s;
   z-index: 50;
   border: none;
   font-size: 22px;
+}
+
+/* Never let the floating launcher sit on top of an open header menu. */
+body.dropdown-open .chat-fab {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: scale(0.8);
 }
 
 .chat-fab:hover {
@@ -1102,6 +1174,13 @@ blockquote {
 }
 
 /* Only lift cards on devices that can actually hover. */
+@media (max-width: 640px) {
+  /* A wrapped two-row header must not sit over the anchored page content. */
+  html {
+    scroll-padding-top: 132px;
+  }
+}
+
 @media (hover: none) {
   .card:hover {
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);

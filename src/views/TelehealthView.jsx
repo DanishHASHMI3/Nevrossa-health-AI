@@ -92,7 +92,7 @@ export default function TelehealthView({ onJoinTelehealth, onShowToast }) {
 
       {/* Specialists Grid */}
       <div>
-        <h3 className="font-bold text-slate-900 mb-3 uppercase tracking-wider text-xs">
+        <h3 className="font-bold text-slate-900 mb-4 uppercase tracking-wider text-xs">
           Clinical Specialists on Call
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

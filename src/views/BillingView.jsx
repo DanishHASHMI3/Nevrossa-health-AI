@@ -122,7 +122,7 @@ export default function BillingView({
       {/* Claims Ledger & Calculator Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="card lg:col-span-2">
-          <h2 className="font-bold text-slate-900 mb-3">Recent Insurance Claims</h2>
+          <h2 className="font-bold text-slate-900 mb-4">Recent Insurance Claims</h2>
           <DataState
             loading={loading}
             error={error}

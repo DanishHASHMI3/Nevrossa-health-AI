@@ -27,7 +27,7 @@ export default function SettingsView({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Demographics Card */}
         <div className="card">
-          <h2 className="font-bold text-slate-900 mb-3">Patient Demographics</h2>
+          <h2 className="font-bold text-slate-900 mb-4">Patient Demographics</h2>
           <form onSubmit={handleSave} className="space-y-3 text-xs">
             <div>
               <label htmlFor="patient-name" className="font-bold text-slate-700 block mb-1">
@@ -98,7 +98,7 @@ export default function SettingsView({
         {/* Connected Wearables Card */}
         <div className="card flex flex-col justify-between">
           <div>
-            <h2 className="font-bold text-slate-900 mb-3">Connected Telemetry &amp; Wearables</h2>
+            <h2 className="font-bold text-slate-900 mb-4">Connected Telemetry &amp; Wearables</h2>
             <div className="space-y-2.5 text-xs">
               <div className="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
                 <span className="font-bold text-slate-800 flex items-center gap-2">

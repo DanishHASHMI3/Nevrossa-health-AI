@@ -13,13 +13,15 @@ export default function Sidebar({
 }) {
   const userName = currentUser?.name || patient?.name || 'Signed-in user';
   const userRole = currentUser?.role || 'Clinician';
-  const userInitials = userName
-    .split(' ')
-    .filter(Boolean)
-    .map((part) => part[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase();
+  const userInitials =
+    currentUser?.avatarInitials ||
+    userName
+      .split(' ')
+      .filter(Boolean)
+      .map((part) => part[0])
+      .slice(0, 2)
+      .join('')
+      .toUpperCase();
   const navSections = [
     {
       title: 'Overview',

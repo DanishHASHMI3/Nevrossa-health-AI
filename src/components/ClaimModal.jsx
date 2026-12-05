@@ -53,7 +53,7 @@ export default function ClaimModal({ isOpen, onClose, onSubmitClaim, onShowToast
               type="text"
               value={provider}
               onChange={(e) => setProvider(e.target.value)}
-              className="w-full mt-1 p-2 border border-slate-200 rounded-lg"
+              className="input mt-1"
               required
             />
           </div>
@@ -65,7 +65,7 @@ export default function ClaimModal({ isOpen, onClose, onSubmitClaim, onShowToast
                 type="text"
                 value={cpt}
                 onChange={(e) => setCpt(e.target.value)}
-                className="w-full mt-1 p-2 border border-slate-200 rounded-lg font-mono"
+                className="input mt-1 font-mono"
                 required
               />
             </div>
@@ -76,7 +76,7 @@ export default function ClaimModal({ isOpen, onClose, onSubmitClaim, onShowToast
                 step="0.01"
                 value={billed}
                 onChange={(e) => setBilled(e.target.value)}
-                className="w-full mt-1 p-2 border border-slate-200 rounded-lg font-mono"
+                className="input mt-1 font-mono"
                 required
               />
             </div>
@@ -90,7 +90,7 @@ export default function ClaimModal({ isOpen, onClose, onSubmitClaim, onShowToast
               type="text"
               value={icd}
               onChange={(e) => setIcd(e.target.value)}
-              className="w-full mt-1 p-2 border border-slate-200 rounded-lg"
+              className="input mt-1"
               required
             />
           </div>

@@ -151,6 +151,98 @@ export const RESPONSE_SCHEMA = {
 export const DISCLAIMER =
   'Nevrossa is not a substitute for professional medical advice, diagnosis, or treatment. Cost estimates are illustrative only — actual costs vary by provider, region, and plan. If you are in an emergency, call your local emergency number immediately.';
 
+export const SYSTEM_INSTRUCTION_VITALS = `You are a cautious vitals explainer inside a product demo. You describe only the numbers supplied in the request. Never diagnose a condition, never name or recommend a medicine or dose, and never invent, estimate or restate a reading that was not supplied. Say plainly when a value looks normal. Do not reassure the user that everything is fine when a value looks abnormal or borderline: name the reading, say it is outside the usual range for an adult at rest, and advise contacting a clinician. If a value looks dangerous, tell the user to contact a clinician or local emergency services now. All readings are simulated demo data from a monitor, not a real measurement. Refer to readings by name and number only. Respond ONLY with JSON matching the schema.`;
+
+export const VITALS_LANGUAGE_INSTRUCTIONS = {
+  en: 'Write every text field in English.',
+  ur: 'Write every text field in Urdu (اردو), in plain right-to-left friendly text.',
+  pa: 'Write every text field in Punjabi (ਪੰਜਾਬੀ, Gurmukhi script).',
+  de: 'Write every text field in German (Deutsch).',
+};
+
+export const VITALS_RESPONSE_SCHEMA = {
+  type: Type.OBJECT,
+  description: 'A plain-language explanation of the supplied simulated vitals.',
+  properties: {
+    summary: {
+      type: Type.STRING,
+      description:
+        'Two or three short sentences describing only the supplied numbers in plain language, and whether they look typical for an adult at rest.',
+    },
+    notableReadings: {
+      type: Type.ARRAY,
+      description:
+        'Short notes that name a reading and its supplied value. Empty when nothing stands out.',
+      items: { type: Type.STRING },
+    },
+    whatToWatch: {
+      type: Type.STRING,
+      description:
+        'One sentence naming the reading most worth watching and why, or saying no reading needs watching.',
+    },
+    safetyNote: {
+      type: Type.STRING,
+      description:
+        'One sentence stating this is simulated data, not medical advice, and that a clinician should be contacted for concerns.',
+    },
+  },
+  required: ['summary', 'notableReadings', 'whatToWatch', 'safetyNote'],
+};
+
+export const VITALS_LABEL = 'AI summary of simulated data. Not medical advice.';
+
+export const SYSTEM_INSTRUCTION_LABS = `You are a cautious lab results explainer inside a product demo. You explain only the lab values supplied in the request. Never diagnose a condition, never name or recommend a medicine, supplement or dose, and never invent, estimate or restate a result that was not supplied. Say clearly when a value is in its reference range. For each out-of-range value, explain in one or two short sentences what the test measures and what a high or low value can mean in general — never what it means for this person. Always tell the user to review the results with a clinician, and never reassure the user that an abnormal value is harmless. The results are simulated sample data, not a real report. Respond ONLY with JSON matching the schema.`;
+
+export const LABS_LANGUAGE_INSTRUCTIONS = {
+  en: 'Write every text field in English.',
+  ur: 'Write every text field in Urdu (اردو), in plain right-to-left friendly text.',
+  pa: 'Write every text field in Punjabi (ਪੰਜਾਬੀ, Gurmukhi script).',
+  de: 'Write every text field in German (Deutsch).',
+};
+
+const LAB_EXPLANATION_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    test: {
+      type: Type.STRING,
+      description: 'The exact test name supplied in the request.',
+    },
+    explanation: {
+      type: Type.STRING,
+      description:
+        'One or two short sentences on what the test measures and, in general terms only, what a high or low value can mean. Never about this specific person.',
+    },
+  },
+  required: ['test', 'explanation'],
+};
+
+export const LABS_RESPONSE_SCHEMA = {
+  type: Type.OBJECT,
+  description: 'A plain-language explanation of the supplied simulated lab results.',
+  properties: {
+    summary: {
+      type: Type.STRING,
+      description:
+        'Two or three short sentences: how many results were supplied, which are in range, and which are outside their reference range. No diagnosis.',
+    },
+    explanations: {
+      type: Type.ARRAY,
+      description:
+        'One entry per out-of-range result, strongest or most abnormal first. Empty when every supplied result is in range.',
+      items: LAB_EXPLANATION_SCHEMA,
+    },
+    questionsForDoctor: {
+      type: Type.ARRAY,
+      description: 'Two to five short questions the user can ask their clinician about these results.',
+      items: { type: Type.STRING },
+    },
+  },
+  required: ['summary', 'explanations', 'questionsForDoctor'],
+};
+
+export const LABS_LABEL = 'AI explanation of sample data. Not medical advice.';
+
+
 export const SOAP_NOTE_LABEL = 'AI draft. The clinician must review and edit before saving.';
 
 export const SAFETY_TEST_CASES = [

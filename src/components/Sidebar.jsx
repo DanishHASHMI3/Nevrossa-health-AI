@@ -59,11 +59,12 @@ export default function Sidebar({
     });
   }
 
-  // Only an Admin session sees the admin area entry point.
+  // Only an Admin session sees the admin area entry point. For an admin it sits
+  // at the very top of the sidebar, because that is their landing screen.
   if (isAdmin) {
-    navSections.push({
+    navSections.unshift({
       title: 'Administration',
-      items: [{ id: 'admin', label: 'Admin Panel', icon: 'fa-shield-halved' }],
+      items: [{ id: 'admin', label: 'Admin Overview', icon: 'fa-shield-halved' }],
     });
   }
 
@@ -98,8 +99,8 @@ export default function Sidebar({
             </p>
           </div>
         </div>
-        <span className="badge bg-amber-400/15 text-amber-300 text-[10px] border border-amber-400/30">
-          Demo
+        <span className="badge bg-teal-400/15 text-teal-300 text-[9.5px] border border-teal-400/30 whitespace-nowrap">
+          Trial workspace
         </span>
       </div>
 
@@ -143,9 +144,11 @@ export default function Sidebar({
             <p className="text-[10px] text-teal-400 font-semibold leading-snug break-words mt-0.5">
               {userRole}
             </p>
-            <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-amber-400/15 text-amber-300 border border-amber-400/30 text-[9px] font-semibold leading-none">
-              Demo
-            </span>
+            {currentUser?.practiceName && (
+              <p className="text-[10px] text-slate-400 leading-snug break-words mt-0.5">
+                {currentUser.practiceName}
+              </p>
+            )}
           </div>
           <button
             type="button"

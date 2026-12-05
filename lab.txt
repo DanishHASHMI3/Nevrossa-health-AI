@@ -1,0 +1,9 @@
+Add an AI lab results explainer to the Lab Biomarkers page. Never print, log or commit GEMINI_API_KEY.
+
+1. Backend: add POST /api/ai/labs. It requires login, allows doctor, admin and patient roles, applies rate limiting, and validates input. Input: the list of lab results shown on the page (test name, value, unit, reference range, flag high/normal/low). Call Gemini with a 25 second timeout and return structured JSON: a plain-language summary, one short explanation per out-of-range result (what the test measures and what a high or low value can mean in general), and a list of questions to ask the doctor. Use a strict JSON schema and handle malformed output gracefully.
+2. System prompt: a cautious lab results explainer. It only explains the values given, never diagnoses, never suggests medicines or doses, says clearly when values are in range, and tells the user to review results with a clinician. Reply in the language chosen in the chat language dropdown (English, Urdu, Punjabi, German).
+3. Red flags: before calling the model, check in server code for critical values (for example very low or very high potassium, glucose or hemoglobin, using standard critical ranges kept in one reference file). If found, return an urgent message first: contact a clinician now.
+4. Frontend: add an "Explain my results" button on the Lab Biomarkers page with a loading state. Show the result in a card with one row per flagged result and a "Questions for your doctor" list. Label it "AI explanation of sample data. Not medical advice." Add a Regenerate button and clear error messages.
+5. Do not send patient names or IDs to Gemini. Log only metadata, never the text.
+6. Add tests for input validation, the critical value check, and malformed model output.
+7. Run the build. Do not commit or push. List every file you changed.

@@ -19,7 +19,7 @@ export default function LabUploadModal({ isOpen, onClose, onShowToast }) {
     onClose();
     setFileName('');
     onShowToast?.(
-      `"${fileName}" accepted. Text extraction is simulated in this demo — sample data only.`,
+      `"${fileName}" accepted. Text extraction is simulated in this trial — sample data only.`,
       'info'
     );
   };
@@ -51,7 +51,7 @@ export default function LabUploadModal({ isOpen, onClose, onShowToast }) {
             Choose a Quest / Labcorp PDF
           </span>
           <span className="block text-[11px] text-slate-500 mt-1">
-            {fileName || 'PDF only · demo does not store or transmit the file'}
+            {fileName || 'PDF only · the trial does not store or transmit the file'}
           </span>
           <input
             ref={inputRef}
@@ -65,7 +65,7 @@ export default function LabUploadModal({ isOpen, onClose, onShowToast }) {
 
         <p className="text-[11px] text-slate-500 mt-2">
           <i className="fa-solid fa-circle-info mr-1" aria-hidden="true" />
-          OCR parsing is not implemented in this demo. Uploading only records the file name in
+          OCR parsing is not implemented in this trial. Uploading only records the file name in
           this session.
         </p>
 

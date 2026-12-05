@@ -70,6 +70,8 @@ import { createChatHandler, DEFAULT_CHAT_MODEL } from './chat.js';
 import { createTtsHandler } from './tts.js';
 import { createCodingHandler } from './coding.js';
 import { createAppealHandler } from './appeal.js';
+import { createVitalsHandler } from './aiVitals.js';
+import { createLabsHandler } from './aiLabs.js';
 import adminRouter from './admin.js';
 
 // Check GEMINI_API_KEY presence
@@ -104,6 +106,8 @@ const AVAILABLE_MODELS = [
 const DEFAULT_MODEL = DEFAULT_CHAT_MODEL;
 const codingHandler = createCodingHandler({ getAi: () => ai, modelId: DEFAULT_MODEL });
 const appealHandler = createAppealHandler({ getAi: () => ai, modelId: DEFAULT_MODEL });
+const vitalsHandler = createVitalsHandler({ getAi: () => ai, modelId: DEFAULT_MODEL });
+const labsHandler = createLabsHandler({ getAi: () => ai, modelId: DEFAULT_MODEL });
 
 /** Wall-clock budget for one model attempt inside a triage fallback chain. */
 const TRIAGE_ATTEMPT_TIMEOUT_MS = 6_000;
@@ -238,6 +242,20 @@ const appealLimiter = createRateLimiter({
   message: 'AI appeal limit reached. Please wait a few minutes before trying again.',
 });
 
+const vitalsLimiter = createRateLimiter({
+  windowMs: 5 * 60_000,
+  max: 20,
+  keyPrefix: 'vitals',
+  message: 'AI vitals summary limit reached. Please wait a few minutes before trying again.',
+});
+
+const labsLimiter = createRateLimiter({
+  windowMs: 5 * 60_000,
+  max: 20,
+  keyPrefix: 'labs',
+  message: 'AI lab explanation limit reached. Please wait a few minutes before trying again.',
+});
+
 const chatHandler = createChatHandler({ getAi: () => ai, modelId: DEFAULT_MODEL });
 
 // Read-aloud has no per-window cap: the server voice provider has no daily
@@ -299,6 +317,7 @@ app.post(
       role: user.role,
       roleBadge: user.role_badge,
       avatarInitials: user.avatar_initials,
+      practiceName: user.practice_name || null,
       demo: false,
     },
     ttl
@@ -313,16 +332,26 @@ app.post(
   '/api/auth/register',
   loginLimiter,
   asyncRoute(async (req, res) => {
-  const { name, email, password, role } = req.body || {};
+  const { name, practiceName, email, password, confirmPassword, role, termsAccepted } =
+    req.body || {};
 
   if (typeof name !== 'string' || !name.trim()) {
     return res.status(400).json({ error: 'Your full name is required.' });
   }
+  if (typeof practiceName !== 'string' || !practiceName.trim()) {
+    return res.status(400).json({ error: 'Your practice name is required.' });
+  }
   if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
     return res.status(400).json({ error: 'Enter a valid email address.' });
   }
-  if (typeof password !== 'string' || password.length < 8) {
-    return res.status(400).json({ error: 'Password must be at least 8 characters.' });
+  if (typeof password !== 'string' || password.length < 10) {
+    return res.status(400).json({ error: 'Password must be at least 10 characters.' });
+  }
+  if (typeof confirmPassword !== 'string' || password !== confirmPassword) {
+    return res.status(400).json({ error: 'Password and confirmation do not match.' });
+  }
+  if (termsAccepted !== true) {
+    return res.status(400).json({ error: 'Accept the Terms to create an account.' });
   }
   if (!SIGNUP_ROLES.includes(role)) {
     return res.status(400).json({ error: 'Choose a valid role.' });
@@ -330,6 +359,7 @@ app.post(
 
   const { user, error } = await createUser({
     name,
+    practiceName,
     email,
     password,
     role,
@@ -347,6 +377,7 @@ app.post(
       role: user.role,
       roleBadge: user.role_badge,
       avatarInitials: user.avatar_initials,
+      practiceName: user.practice_name || null,
       demo: false,
     },
     SESSION_TTL_MS
@@ -380,6 +411,7 @@ app.post(
       role: user.role,
       roleBadge: user.role_badge,
       avatarInitials: user.avatar_initials,
+      practiceName: user.practice_name || null,
       demo: true,
     },
     DEMO_TTL_MS
@@ -403,6 +435,7 @@ app.get('/api/auth/me', (req, res) => {
       role: session.role,
       roleBadge: session.roleBadge,
       avatarInitials: session.avatarInitials,
+      practiceName: session.practiceName || null,
       demo: Boolean(session.demo),
     },
   });
@@ -633,7 +666,11 @@ app.post('/api/triage', llmLimiter, async (req, res) => {
  * Privacy: never sends patient names, IDs, or dates of birth to Gemini.
  * Logging: only metadata (time, user role, input length) — never the text.
  */
-app.post('/api/ai/soap', soapLimiter, requireRole('Doctor', 'Admin'), async (req, res) => {
+app.post(
+  '/api/ai/soap',
+  soapLimiter,
+  requireRole('Doctor', 'Practice Admin', 'Admin'),
+  async (req, res) => {
   const startTime = Date.now();
   const { visitDetails = '', modelId = DEFAULT_MODEL } = req.body || {};
 
@@ -762,7 +799,7 @@ app.post('/api/ai/soap', soapLimiter, requireRole('Doctor', 'Admin'), async (req
 app.post(
   '/api/ai/coding',
   codingLimiter,
-  requireRole('Doctor', 'Billing Staff', 'Admin'),
+  requireRole('Doctor', 'Billing Staff', 'Practice Admin', 'Admin'),
   codingHandler
 );
 
@@ -776,8 +813,38 @@ app.post(
 app.post(
   '/api/ai/appeal',
   appealLimiter,
-  requireRole('Doctor', 'Billing Staff', 'Admin'),
+  requireRole('Doctor', 'Billing Staff', 'Practice Admin', 'Admin'),
   appealHandler
+);
+
+/**
+ * AI vitals summary endpoint
+ * Requires login, Doctor / Admin / Patient role, rate limited. Accepts only the
+ * latest readings, the last five minutes of heart-rate trend and the active
+ * threshold alerts — never patient names or IDs. Dangerous values are answered
+ * in server code before Gemini is called. Replies in English, Urdu, Punjabi or
+ * German; logs metadata only.
+ */
+app.post(
+  '/api/ai/vitals',
+  vitalsLimiter,
+  requireRole('Doctor', 'Admin', 'Patient'),
+  vitalsHandler
+);
+
+/**
+ * AI lab results explainer endpoint
+ * Requires login, Doctor / Admin / Patient role, rate limited. Accepts only the
+ * test name, value, unit, reference range and in-range flag for each result —
+ * never patient names or IDs. Critical values are answered in server code before
+ * Gemini is called. Replies in English, Urdu, Punjabi or German; logs metadata
+ * only.
+ */
+app.post(
+  '/api/ai/labs',
+  labsLimiter,
+  requireRole('Doctor', 'Admin', 'Patient'),
+  labsHandler
 );
 
 /**
@@ -871,9 +938,12 @@ app.get('/api/evaluate/stats', requireRole('Doctor', 'Admin'), (req, res) => {
  * never PHI).
  */
 
-const CLINICAL_ROLES = ['Doctor'];
-const CLINICAL_AND_BILLING = ['Doctor', 'Billing Staff'];
-const RECORD_ROLES = ['Doctor', 'Patient'];
+const CLINICAL_ROLES = ['Doctor', 'Practice Admin'];
+const CLINICAL_AND_BILLING = ['Doctor', 'Billing Staff', 'Practice Admin'];
+const RECORD_ROLES = ['Doctor', 'Practice Admin', 'Patient'];
+// Admin reads the clinical claims list so the Insurance & Claims page can show
+// denied claims and the AI appeal assistant inside the normal suite.
+const CLAIM_READ_ROLES = ['Doctor', 'Billing Staff', 'Practice Admin', 'Patient', 'Admin'];
 
 /** Returns true (and sends 403) when the caller lacks one of `roles`. */
 function denyUnless(req, res, roles) {
@@ -894,7 +964,7 @@ async function auditRead(req, resourceType, count, patientId = null) {
 app.get(
   '/api/patient',
   asyncRoute(async (req, res) => {
-    if (denyUnless(req, res, ['Doctor', 'Billing Staff', 'Patient'])) return;
+    if (denyUnless(req, res, ['Doctor', 'Billing Staff', 'Practice Admin', 'Patient'])) return;
 
     const row = await getPrimaryPatient(req.session);
     if (!row) {
@@ -916,7 +986,7 @@ app.get(
 app.put(
   '/api/patient',
   asyncRoute(async (req, res) => {
-    if (denyUnless(req, res, ['Doctor', 'Patient'])) return;
+    if (denyUnless(req, res, ['Doctor', 'Practice Admin', 'Patient'])) return;
 
     const row = await getPrimaryPatient(req.session);
     if (!row) {
@@ -992,7 +1062,7 @@ app.post(
 app.get(
   '/api/claims',
   asyncRoute(async (req, res) => {
-    if (denyUnless(req, res, ['Doctor', 'Billing Staff', 'Patient'])) return;
+    if (denyUnless(req, res, CLAIM_READ_ROLES)) return;
 
     const scope = await patientScope(req.session);
     const rows = await listClaims(req.session, scope);
@@ -1082,7 +1152,7 @@ app.post(
 app.get(
   '/api/prior-authorizations',
   asyncRoute(async (req, res) => {
-    if (denyUnless(req, res, ['Doctor', 'Billing Staff', 'Patient'])) return;
+    if (denyUnless(req, res, ['Doctor', 'Billing Staff', 'Practice Admin', 'Patient'])) return;
 
     const scope = await patientScope(req.session);
     const rows = await listPriorAuthorizations(req.session, scope);

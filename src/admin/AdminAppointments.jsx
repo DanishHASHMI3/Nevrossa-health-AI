@@ -93,7 +93,7 @@ export default function AdminAppointments() {
   return (
     <div className="page !pt-0">
       <div>
-        <p className="card-title">Scheduling · demo data</p>
+        <p className="card-title">Scheduling · sample data</p>
         <h2 className="text-xl sm:text-2xl font-black text-slate-900">Appointments</h2>
         <p className="text-xs text-slate-500 mt-1 max-w-2xl">
           Every booked visit, newest first, filterable by status and mode.

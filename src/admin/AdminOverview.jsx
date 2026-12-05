@@ -55,7 +55,7 @@ export default function AdminOverview({ onNavigate }) {
     <div className="page !pt-0">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
-          <p className="card-title">Platform snapshot · demo data</p>
+          <p className="card-title">Platform snapshot · sample data</p>
           <h2 className="text-xl sm:text-2xl font-black text-slate-900">Admin overview</h2>
         </div>
         <button

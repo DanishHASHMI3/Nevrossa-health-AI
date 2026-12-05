@@ -75,11 +75,11 @@ async function seed() {
 
     // --- Demo accounts -----------------------------------------------------
     const users = [
-      [ID.doctorUser, DEMO_EMAIL, 'Dr. Demo Clinician', 'Doctor', 'Demo Account', 'DC'],
+      [ID.doctorUser, DEMO_EMAIL, 'Dr. Trial Clinician', 'Doctor', 'Trial account', 'DC'],
       [
         ID.billingUser,
         'billing@nevrossa.demo',
-        'Riley Demo Biller',
+        'Riley Trial Biller',
         'Billing Staff',
         'RCM Admin',
         'RB',
@@ -92,7 +92,7 @@ async function seed() {
         'Insured Member',
         'AM',
       ],
-      [ID.adminUser, DEMO_ADMIN_EMAIL, 'Avery Demo Admin', 'Admin', 'Platform Admin', 'AA'],
+      [ID.adminUser, DEMO_ADMIN_EMAIL, 'Avery Trial Admin', 'Admin', 'Platform Admin', 'AA'],
     ];
 
     for (const [id, email, name, role, roleBadge, initials] of users) {

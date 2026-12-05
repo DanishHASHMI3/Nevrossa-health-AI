@@ -9,7 +9,7 @@ export default function DataState({
   error = null,
   onRetry,
   empty = false,
-  loadingMessage = 'Loading demo data…',
+  loadingMessage = 'Loading sample data…',
   emptyMessage = 'Nothing here yet.',
   children,
 }) {

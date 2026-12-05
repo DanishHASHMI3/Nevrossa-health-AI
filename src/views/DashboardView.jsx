@@ -575,25 +575,15 @@ export default function DashboardView({
       {/* ====================================================================
           TOP CLINICAL HEADER & SYNCHRONIZATION BAR
           ==================================================================== */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-2 border-b border-slate-200">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-3 border-b border-slate-200">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="badge bg-teal-50 text-teal-800 border border-teal-200 font-mono text-[10px] tracking-wider uppercase font-semibold">
-              Clinical Intelligence &amp; RCM Dashboard
-            </span>
-            <span className="badge bg-blue-50 text-blue-700 border border-blue-200 font-mono text-[10px]">
-              EHR &amp; Telemetry Node 04
-            </span>
-          </div>
-          <h1 className="text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight font-serif">
-            Executive Clinical Overview &amp; Practice Telemetry
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Real-time biometric synthesis, patient cohort surveillance, and deterministic billing verification.
+          <h1 className="page-heading">Clinical Overview</h1>
+          <p className="page-subtitle">
+            Biometric synthesis, cohort surveillance, and billing verification for the active practice.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex items-center gap-2.5 flex-nowrap">
           <button
             type="button"
             onClick={handleManualRefresh}
@@ -677,14 +667,14 @@ export default function DashboardView({
             </div>
             {/* Search Input */}
             <div className="relative w-full md:w-72">
-              <i className="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs" />
+              <i className="fa-solid fa-magnifying-glass absolute left-3 top-3 text-slate-400 text-xs" />
               <input
                 type="text"
                 aria-label="Search the patient registry"
                 placeholder="Search name, ID, diagnosis..."
                 value={cohortSearch}
                 onChange={(e) => setCohortSearch(e.target.value)}
-                className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-teal-500 transition"
+                className="input input--with-icon"
               />
               {cohortSearch && (
                 <button
@@ -700,7 +690,7 @@ export default function DashboardView({
           </div>
 
           {/* Status Tabs */}
-          <div className="flex items-center gap-1.5 border-b border-slate-100 pb-2 mb-4 text-xs overflow-x-auto">
+          <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-100 pb-2 mb-4 text-xs">
             <span className="text-slate-400 font-semibold mr-1">Filter:</span>
             {[
               { id: 'all', label: `All Cohort (${SYNTHETIC_COHORT.length})` },
@@ -1035,7 +1025,7 @@ export default function DashboardView({
               aria-label="Chart metric"
               value={chartMetric}
               onChange={(e) => setChartMetric(e.target.value)}
-              className="text-xs rounded-lg border border-slate-200 px-3 py-1.5 bg-slate-50 text-slate-800 font-semibold focus:outline-none focus:border-teal-500"
+              className="select select--compact"
             >
               <option value="hrv">HRV Autonomic Tone (RMSSD ms)</option>
               <option value="hr">Resting Heart Rate (BPM)</option>
@@ -1118,7 +1108,7 @@ export default function DashboardView({
                   Clinical Alerts &amp; Rule Thresholds
                 </h3>
               </div>
-              <div className="flex items-center gap-1.5 text-xs">
+              <div className="flex flex-wrap items-center justify-end gap-1.5 text-xs">
                 {unreviewedCount > 0 && (
                   <span className="badge bg-rose-100 text-rose-700 font-bold text-[10px]">
                     {unreviewedCount} Action Required
@@ -1278,7 +1268,7 @@ export default function DashboardView({
           </div>
 
           <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400 font-mono">
-            <span>Demo audit trail · sample data only</span>
+            <span>Sample audit trail · sample data only</span>
             <span className="text-amber-600 font-semibold">Sample ledger</span>
           </div>
         </section>

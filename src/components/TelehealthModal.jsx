@@ -24,7 +24,7 @@ export default function TelehealthModal({ isOpen, onClose, onShowToast }) {
           <div className="flex items-center gap-2.5">
             <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse" aria-hidden="true" />
             <h3 id="telehealth-modal-title" className="font-bold text-sm text-white">
-              Demo Video Call · sample data only
+              Trial Video Call · sample data only
             </h3>
           </div>
           <button
@@ -47,7 +47,7 @@ export default function TelehealthModal({ isOpen, onClose, onShowToast }) {
                 </div>
                 <p className="text-white text-xs font-bold">Dr. Sarah Chen, MD</p>
                 <p className="text-[10px] text-emerald-400">
-                  Demo session · do not enter real patient information
+                  Trial video session · do not enter real patient information
                 </p>
               </div>
               <div className="absolute bottom-2 left-2 bg-black/60 px-2 py-0.5 rounded text-[10px] text-white font-mono">

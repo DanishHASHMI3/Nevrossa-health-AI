@@ -138,34 +138,56 @@ function normalizeStringList(value) {
 }
 
 /**
+ * Safe, machine-readable failure for model output problems. The handler logs
+ * only this code (never the raw message) so provider errors cannot echo the
+ * denial text or the generated letter into the logs.
+ */
+class AppealResponseError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.name = 'AppealResponseError';
+    this.code = code;
+  }
+}
+
+/**
  * Parses the model's JSON text. Throws when the payload is unreadable, is not a
  * JSON object, or lacks the two required text fields. Missing document checklist
  * entries and an unknown category are coerced instead of failing the request.
  */
 export function parseAppealResponse(rawText) {
   if (typeof rawText !== 'string' || !rawText.trim()) {
-    throw new Error('The appeal model returned an empty response.');
+    throw new AppealResponseError('empty_response', 'The appeal model returned an empty response.');
   }
 
   let parsed;
   try {
     parsed = JSON.parse(rawText);
   } catch {
-    throw new Error('The appeal model returned malformed JSON.');
+    throw new AppealResponseError('malformed_json', 'The appeal model returned malformed JSON.');
   }
 
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('The appeal model did not return a JSON object.');
+    throw new AppealResponseError(
+      'non_object_response',
+      'The appeal model did not return a JSON object.'
+    );
   }
 
   const explanation = cleanString(parsed.explanation);
   if (!explanation) {
-    throw new Error('The appeal model did not return an explanation.');
+    throw new AppealResponseError(
+      'missing_explanation',
+      'The appeal model did not return an explanation.'
+    );
   }
 
   const appealLetter = cleanString(parsed.appealLetter);
   if (!appealLetter) {
-    throw new Error('The appeal model did not return an appeal letter.');
+    throw new AppealResponseError(
+      'missing_appeal_letter',
+      'The appeal model did not return an appeal letter.'
+    );
   }
 
   return {
@@ -188,6 +210,8 @@ export function createAppealHandler({
 } = {}) {
   return async function appealHandler(req, res) {
     const startedAt = Date.now();
+    // Appeal drafts are sensitive; never let a browser or proxy cache them.
+    res.setHeader('Cache-Control', 'no-store');
     const parsed = validateAppealRequest(req.body);
 
     if (!parsed.ok) {
@@ -263,6 +287,10 @@ export function createAppealHandler({
     } catch (err) {
       const latencyMs = Date.now() - startedAt;
       const incidentId = randomUUID();
+      const timedOut = controller.signal.aborted;
+      // Log metadata only. Raw provider/parse messages are deliberately omitted:
+      // an upstream error could echo the denial text or the draft letter.
+      const errorCode = timedOut ? 'timeout' : err?.code || 'model_call_failed';
 
       logger.error(
         JSON.stringify({
@@ -271,9 +299,9 @@ export function createAppealHandler({
           denialReasonLength: parsed.appeal.denialReason.length,
           modelId,
           latencyMs,
-          timedOut: controller.signal.aborted,
+          timedOut,
+          errorCode,
           errorName: err?.name || 'Error',
-          errorMessage: err?.message,
         })
       );
 

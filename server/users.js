@@ -45,17 +45,18 @@ export async function getDemoUser() {
   return queryOne("SELECT * FROM users WHERE role = 'Doctor' ORDER BY created_at ASC LIMIT 1");
 }
 
-/** Roles a self-service sign-up may pick. */
-export const SIGNUP_ROLES = ['Doctor', 'Billing Staff', 'Patient'];
+/** Roles a self-service sign-up may pick. Admin is never self-service. */
+export const SIGNUP_ROLES = ['Doctor', 'Billing Staff', 'Practice Admin'];
 
 /** Every role that exists on the platform, including the privileged Admin role. */
-export const ALL_ROLES = [...SIGNUP_ROLES, 'Admin'];
+export const ALL_ROLES = [...SIGNUP_ROLES, 'Patient', 'Admin'];
 
 export const USER_STATUSES = ['Active', 'Suspended'];
 
 const ROLE_BADGES = {
   Doctor: 'Clinician',
   'Billing Staff': 'RCM Admin',
+  'Practice Admin': 'Practice Admin',
   Patient: 'Insured Member',
   Admin: 'Platform Admin',
 };
@@ -81,11 +82,20 @@ function initialsFromName(name) {
  * Returns `{ user }` on success or `{ error }` for a duplicate email.
  * The caller is responsible for validating field formats and length.
  */
-export async function createUser({ name, email, password, role, allowAdmin = false }) {
+export async function createUser({
+  name,
+  email,
+  password,
+  role,
+  practiceName = null,
+  allowAdmin = false,
+}) {
   const normalizedEmail = String(email).trim().toLowerCase();
   const trimmedName = String(name).trim();
   const allowedRoles = allowAdmin ? ALL_ROLES : SIGNUP_ROLES;
-  const effectiveRole = allowedRoles.includes(role) ? role : 'Patient';
+  const effectiveRole = allowedRoles.includes(role) ? role : SIGNUP_ROLES[0];
+  const trimmedPractice =
+    typeof practiceName === 'string' && practiceName.trim() ? practiceName.trim() : null;
 
   const client = await pool.connect();
 
@@ -93,16 +103,18 @@ export async function createUser({ name, email, password, role, allowAdmin = fal
     await client.query('BEGIN');
 
     const { rows } = await client.query(
-      `INSERT INTO users (email, password_hash, name, role, role_badge, avatar_initials)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO users
+         (email, password_hash, name, role, role_badge, avatar_initials, practice_name)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING *`,
       [
         normalizedEmail,
         hashPassword(password),
         trimmedName,
         effectiveRole,
-        ROLE_BADGES[effectiveRole] || 'Demo Account',
+        ROLE_BADGES[effectiveRole] || 'Trial account',
         initialsFromName(trimmedName),
+        trimmedPractice,
       ]
     );
     const user = rows[0];
@@ -142,6 +154,7 @@ export function publicUser(user, { demo = false } = {}) {
     role: user.role,
     roleBadge: user.role_badge,
     avatarInitials: user.avatar_initials,
+    practiceName: user.practice_name || null,
     status: user.status || 'Active',
     demo: Boolean(demo),
   };
@@ -207,7 +220,7 @@ export async function updateUserRecord(id, { name, role }) {
   if (ALL_ROLES.includes(role)) {
     params.push(role);
     sets.push(`role = $${params.length}`);
-    params.push(ROLE_BADGES[role] || 'Demo Account');
+    params.push(ROLE_BADGES[role] || 'Trial account');
     sets.push(`role_badge = $${params.length}`);
   }
 

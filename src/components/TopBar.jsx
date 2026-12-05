@@ -24,7 +24,7 @@ export default function TopBar({
   const dropdownRef = useRef(null);
 
   const catalog = [
-    { label: 'Clinical Intelligence Dashboard', page: 'dashboard', category: 'Overview' },
+    { label: 'Clinical Overview', page: 'dashboard', category: 'Overview' },
     { label: 'Resting Heart Rate & ECG Monitor', page: 'vitals', category: 'Telemetry' },
     { label: 'Lab Biomarkers & Fasting Panels', page: 'labs', category: 'Blood Work' },
     { label: 'Differential Symptom Triage (AI)', page: 'symptoms', category: 'Clinical AI' },
@@ -123,7 +123,7 @@ export default function TopBar({
           <input
             type="search"
             aria-label="Search the suite"
-            placeholder="Global search: symptoms, codes, tests, workouts..."
+            placeholder="Global search: symptoms, codes, labs..."
             value={searchVal}
             onChange={(e) => handleSearchChange(e.target.value)}
             onFocus={() => searchVal && setSearchOpen(true)}
@@ -444,7 +444,7 @@ export default function TopBar({
                         {currentUser?.role || 'Clinical staff'}
                       </span>
                       <span className="text-[10px] text-slate-400 font-mono">
-                        Demo session
+                        Trial account
                       </span>
                     </div>
                   </div>
@@ -489,25 +489,25 @@ export default function TopBar({
                     </div>
                     <div>
                       <p className="font-semibold text-slate-800 text-xs">Audit &amp; Records</p>
-                      <p className="text-[10px] text-slate-400">Demo access history &amp; telemetry</p>
+                      <p className="text-[10px] text-slate-400">Sample access history &amp; telemetry</p>
                     </div>
                   </div>
                   <i className="fa-solid fa-chevron-right text-[10px] text-slate-300 group-hover:text-slate-500 transition" />
                 </button>
 
-                {/* Switch Role (demo personas) */}
+                {/* Preview another role (does not change server permissions) */}
                 <div className="pt-1.5 border-t border-slate-100">
                   <div className="px-2 py-0.5 flex items-center justify-between">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                       Switch Role
                     </span>
-                    <span className="text-[9px] font-mono text-slate-400">Demo persona</span>
+                    <span className="text-[9px] font-mono text-slate-400">Preview role</span>
                   </div>
-                  <div className="space-y-1 mt-0.5" role="group" aria-label="Switch demo role">
+                  <div className="space-y-1 mt-0.5" role="group" aria-label="Switch preview role">
                     {[
                       {
                         id: 'Doctor',
-                        name: 'Dr. Demo Clinician',
+                        name: 'Dr. Trial Clinician',
                         icon: 'fa-user-doctor',
                       },
                       {

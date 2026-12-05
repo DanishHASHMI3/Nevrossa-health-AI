@@ -466,7 +466,7 @@ ${soap.plan}`,
                   }
                 }}
                 maxLength={4000}
-                className="flex-1 w-full mt-1 p-2 border border-slate-200 rounded-lg resize-y"
+                className="textarea mt-1 flex-1 w-full"
                 placeholder="Type the visit details here, or use voice dictation…"
                 aria-label="Visit details for SOAP note"
               />
@@ -525,7 +525,7 @@ ${soap.plan}`,
                     rows={2}
                     value={soap.subjective}
                     onChange={(e) => setSoap((s) => ({ ...s, subjective: e.target.value }))}
-                    className="w-full p-2 border border-slate-200 rounded-lg resize-y"
+                    className="textarea"
                   />
                 </div>
 
@@ -537,7 +537,7 @@ ${soap.plan}`,
                     rows={2}
                     value={soap.objective}
                     onChange={(e) => setSoap((s) => ({ ...s, objective: e.target.value }))}
-                    className="w-full p-2 border border-slate-200 rounded-lg resize-y"
+                    className="textarea"
                   />
                 </div>
 
@@ -549,7 +549,7 @@ ${soap.plan}`,
                     rows={2}
                     value={soap.assessment}
                     onChange={(e) => setSoap((s) => ({ ...s, assessment: e.target.value }))}
-                    className="w-full p-2 border border-slate-200 rounded-lg resize-y"
+                    className="textarea"
                   />
                 </div>
 
@@ -561,7 +561,7 @@ ${soap.plan}`,
                     rows={2}
                     value={soap.plan}
                     onChange={(e) => setSoap((s) => ({ ...s, plan: e.target.value }))}
-                    className="w-full p-2 border border-slate-200 rounded-lg resize-y"
+                    className="textarea"
                   />
                 </div>
               </div>
@@ -826,7 +826,7 @@ ${soap.plan}`,
                     type="text"
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    className="w-full mt-1 p-2 border border-slate-200 rounded-lg"
+                    className="input mt-1"
                     required
                   />
                 </div>
@@ -836,7 +836,7 @@ ${soap.plan}`,
                     type="text"
                     value={provider}
                     onChange={(e) => setProvider(e.target.value)}
-                    className="w-full mt-1 p-2 border border-slate-200 rounded-lg"
+                    className="input mt-1"
                     required
                   />
                 </div>
@@ -849,7 +849,7 @@ ${soap.plan}`,
                     type="text"
                     value={icd}
                     onChange={(e) => setIcd(e.target.value)}
-                    className="w-full mt-1 p-2 border border-slate-200 rounded-lg font-mono"
+                    className="input mt-1 font-mono"
                   />
                 </div>
                 <div>
@@ -858,7 +858,7 @@ ${soap.plan}`,
                     type="text"
                     value={cpt}
                     onChange={(e) => setCpt(e.target.value)}
-                    className="w-full mt-1 p-2 border border-slate-200 rounded-lg font-mono"
+                    className="input mt-1 font-mono"
                   />
                 </div>
               </div>

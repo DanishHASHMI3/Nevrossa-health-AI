@@ -399,7 +399,46 @@ test('returns 503 and logs an incident for malformed model JSON', async () => {
   assert.equal(entries.log.length, 0);
   assert.equal(entries.error.length, 1);
   assert.match(entries.error[0], /"event":"appeal_error"/);
+  assert.match(entries.error[0], /"errorCode":"malformed_json"/);
   assert.ok(!entries.error[0].includes(VALID_APPEAL.denialReason));
+});
+
+test('never logs raw provider error text and reports a safe error code', async () => {
+  const ai = {
+    models: {
+      generateContent: async () => {
+        throw new Error(`Upstream echoed: ${VALID_APPEAL.denialReason}`);
+      },
+    },
+  };
+
+  const { res, entries } = await runHandler(VALID_APPEAL, { ai });
+
+  assert.equal(res.statusCode, 503);
+  assert.match(res._json.error, /temporarily unavailable/);
+  assert.equal(entries.log.length, 0);
+  assert.equal(entries.error.length, 1);
+  assert.match(entries.error[0], /"errorCode":"model_call_failed"/);
+  assert.ok(!entries.error[0].includes('Upstream echoed'));
+  assert.ok(!entries.error[0].includes(VALID_APPEAL.denialReason));
+});
+
+test('marks appeal responses as non-cacheable', async () => {
+  const { res } = await runHandler(VALID_APPEAL, {
+    ai: fakeAi({
+      explanation: 'Explanation.',
+      category: 'other',
+      documentsNeeded: [],
+      appealLetter: 'Letter.',
+    }),
+  });
+  assert.equal(res.headers['Cache-Control'], 'no-store');
+
+  const { res: invalid } = await runHandler(
+    { ...VALID_APPEAL, denialReason: '   ' },
+    { ai: fakeAi({}) }
+  );
+  assert.equal(invalid.headers['Cache-Control'], 'no-store');
 });
 
 test('returns 503 when the model output lacks the required fields', async () => {
@@ -438,4 +477,5 @@ test('times out with a 503 when the model never answers', async () => {
   assert.equal(res.statusCode, 503);
   assert.match(res._json.error, /temporarily unavailable/);
   assert.match(entries.error[0], /"timedOut":true/);
+  assert.match(entries.error[0], /"errorCode":"timeout"/);
 });

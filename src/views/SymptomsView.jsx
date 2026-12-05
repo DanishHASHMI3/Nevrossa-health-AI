@@ -124,7 +124,7 @@ export default function SymptomsView({
         <div className="max-w-3xl mx-auto space-y-4">
           <label
             htmlFor="chief-complaint"
-            className="block text-xs font-bold text-slate-700 uppercase tracking-wider"
+            className="field-label !text-[11px]"
           >
             Describe Your Chief Complaint
           </label>
@@ -136,7 +136,7 @@ export default function SymptomsView({
               placeholder="e.g. Sharp lateral knee pain on downhill strides, mild swelling, onset 2 weeks ago..."
               value={symptomText}
               onChange={(e) => setSymptomText(e.target.value)}
-              className="w-full px-4 py-3 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+              className="textarea textarea--lg"
             />
           </div>
 
@@ -158,14 +158,14 @@ export default function SymptomsView({
           {/* Options Row */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
             <div>
-              <label htmlFor="insurance-tier" className="text-[11px] font-bold text-slate-600 block mb-1">
+              <label htmlFor="insurance-tier" className="field-label">
                 Insurance Tier
               </label>
               <select
                 id="insurance-tier"
                 value={insuranceTier}
                 onChange={(e) => setInsuranceTier(e.target.value)}
-                className="w-full text-xs p-2 border border-slate-200 rounded-lg bg-white"
+                className="select"
               >
                 <option value="none">None (Self-Pay 0%)</option>
                 <option value="basic-hmo">Basic HMO (60% Covered)</option>
@@ -176,14 +176,14 @@ export default function SymptomsView({
             </div>
 
             <div>
-              <label htmlFor="region-multiplier" className="text-[11px] font-bold text-slate-600 block mb-1">
+              <label htmlFor="region-multiplier" className="field-label">
                 Region Multiplier
               </label>
               <select
                 id="region-multiplier"
                 value={region}
                 onChange={(e) => setRegion(e.target.value)}
-                className="w-full text-xs p-2 border border-slate-200 rounded-lg bg-white"
+                className="select"
               >
                 <option value="urban">Urban (Metro ×1.0)</option>
                 <option value="suburban">Suburban (Regional ×0.9)</option>
@@ -192,14 +192,14 @@ export default function SymptomsView({
             </div>
 
             <div>
-              <label htmlFor="evaluation-model" className="text-[11px] font-bold text-slate-600 block mb-1">
+              <label htmlFor="evaluation-model" className="field-label">
                 Evaluation Model
               </label>
               <select
                 id="evaluation-model"
                 value={selectedModelId}
                 onChange={(e) => setSelectedModelId(e.target.value)}
-                className="w-full text-xs p-2 border border-slate-200 rounded-lg bg-white"
+                className="select"
               >
                 {modelOptions.map((m) => (
                   <option key={m.id} value={m.id}>

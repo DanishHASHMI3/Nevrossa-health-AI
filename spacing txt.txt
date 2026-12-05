@@ -1,1 +1,0 @@
-Fix the user dropdown menu: reduce row padding so the whole menu fits, set max-height to calc(100vh - 100px) with scrolling inside the menu, keep Sign Out always visible at the bottom of the menu, and make sure the floating chat button never overlaps the open menu. Frontend only, do not commit or push, and tell me what changed.

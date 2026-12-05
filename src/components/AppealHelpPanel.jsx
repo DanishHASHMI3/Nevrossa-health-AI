@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useEscapeKey } from '../lib/useEscapeKey.js';
 import { downloadTextFile } from '../lib/download.js';
 
@@ -31,11 +31,17 @@ export default function AppealHelpPanel({ claim, isOpen, onClose, onShowToast })
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
   const [letter, setLetter] = useState('');
+  const requestRef = useRef(null);
 
   useEscapeKey(onClose, isOpen);
 
+  // Abort an in-flight generation when the panel unmounts.
+  useEffect(() => () => requestRef.current?.abort(), []);
+
   // Prefill from the denied claim whenever a different claim is opened.
   useEffect(() => {
+    requestRef.current?.abort();
+    requestRef.current = null;
     setDenialReason(claim?.denialReason || '');
     setCpt(claim?.cpt || '');
     setIcd(claim?.icd || '');
@@ -53,6 +59,15 @@ export default function AppealHelpPanel({ claim, isOpen, onClose, onShowToast })
     event.preventDefault();
     if (!denialReason.trim() || loading) return;
 
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
+    let timedOut = false;
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 30_000);
+
     setLoading(true);
     setError(null);
     setResult(null);
@@ -62,6 +77,7 @@ export default function AppealHelpPanel({ claim, isOpen, onClose, onShowToast })
       const res = await fetch('/api/ai/appeal', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           denialReason: denialReason.trim(),
           cpt: cpt.trim(),
@@ -89,18 +105,43 @@ export default function AppealHelpPanel({ claim, isOpen, onClose, onShowToast })
       setLetter(data.appealLetter || '');
       onShowToast?.('AI appeal draft generated — review and edit before sending.', 'success');
     } catch (err) {
+      if (err?.name === 'AbortError') {
+        if (timedOut) {
+          setError('The appeal assistant took too long to respond. Please try again.');
+        }
+        return;
+      }
       setError(err?.message || 'Something went wrong. Please try again.');
     } finally {
+      clearTimeout(timeoutId);
+      if (requestRef.current === controller) requestRef.current = null;
       setLoading(false);
     }
   };
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     if (!letter.trim()) return;
-    navigator.clipboard?.writeText(letter).then(
-      () => onShowToast?.('Appeal letter copied to clipboard.', 'success'),
-      () => onShowToast?.('Could not copy to clipboard.', 'error')
-    );
+
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(letter);
+      } else {
+        // Fallback for browsers that block the async clipboard API.
+        const helper = document.createElement('textarea');
+        helper.value = letter;
+        helper.setAttribute('readonly', '');
+        helper.style.position = 'fixed';
+        helper.style.opacity = '0';
+        document.body.appendChild(helper);
+        helper.select();
+        const copied = document.execCommand?.('copy');
+        document.body.removeChild(helper);
+        if (!copied) throw new Error('Copy command was rejected.');
+      }
+      onShowToast?.('Appeal letter copied to clipboard.', 'success');
+    } catch {
+      onShowToast?.('Could not copy to clipboard.', 'error');
+    }
   };
 
   const handleDownload = () => {
@@ -142,7 +183,7 @@ export default function AppealHelpPanel({ claim, isOpen, onClose, onShowToast })
           </button>
         </div>
 
-        <form className="p-5 space-y-4 text-xs" onSubmit={handleGenerate}>
+        <form className="p-5 space-y-4 text-xs" onSubmit={handleGenerate} aria-busy={loading}>
           <div>
             <label htmlFor="appeal-denial-reason" className="font-bold text-slate-700">
               Denial reason from the insurer
@@ -153,8 +194,9 @@ export default function AppealHelpPanel({ claim, isOpen, onClose, onShowToast })
               value={denialReason}
               onChange={(e) => setDenialReason(e.target.value)}
               maxLength={4000}
-              className="w-full mt-1 p-2 border border-slate-200 rounded-lg resize-y"
+              className="textarea mt-1"
               placeholder="Paste the denial reason exactly as it appears on the remittance advice…"
+              autoFocus
               required
             />
             <p className="text-[10px] text-slate-400 mt-1">{denialReason.length}/4000</p>
@@ -169,7 +211,7 @@ export default function AppealHelpPanel({ claim, isOpen, onClose, onShowToast })
                 value={cpt}
                 onChange={(e) => setCpt(e.target.value)}
                 maxLength={200}
-                className="w-full mt-1 p-2 border border-slate-200 rounded-lg font-mono"
+                className="input mt-1 font-mono"
                 placeholder="99214"
               />
             </div>
@@ -181,7 +223,7 @@ export default function AppealHelpPanel({ claim, isOpen, onClose, onShowToast })
                 value={icd}
                 onChange={(e) => setIcd(e.target.value)}
                 maxLength={200}
-                className="w-full mt-1 p-2 border border-slate-200 rounded-lg font-mono"
+                className="input mt-1 font-mono"
                 placeholder="M76.31"
               />
             </div>
@@ -193,7 +235,7 @@ export default function AppealHelpPanel({ claim, isOpen, onClose, onShowToast })
                 value={insurer}
                 onChange={(e) => setInsurer(e.target.value)}
                 maxLength={200}
-                className="w-full mt-1 p-2 border border-slate-200 rounded-lg"
+                className="input mt-1"
                 placeholder="BlueCross BlueShield"
               />
             </div>
@@ -209,7 +251,7 @@ export default function AppealHelpPanel({ claim, isOpen, onClose, onShowToast })
               value={clinicalSummary}
               onChange={(e) => setClinicalSummary(e.target.value)}
               maxLength={4000}
-              className="w-full mt-1 p-2 border border-slate-200 rounded-lg resize-y"
+              className="textarea mt-1"
               placeholder="e.g. Right lateral knee pain for 2 weeks, positive Ober test, conservative care tried for 6 weeks."
             />
             <p className="text-[10px] text-slate-400 mt-1">
@@ -218,7 +260,10 @@ export default function AppealHelpPanel({ claim, isOpen, onClose, onShowToast })
           </div>
 
           {error && (
-            <p className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded px-2 py-1">
+            <p
+              role="alert"
+              className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded px-2 py-1"
+            >
               {error}
             </p>
           )}
@@ -244,14 +289,18 @@ export default function AppealHelpPanel({ claim, isOpen, onClose, onShowToast })
           </div>
 
           {loading && (
-            <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl text-center text-slate-500">
+            <div
+              role="status"
+              aria-live="polite"
+              className="p-4 bg-slate-50 border border-slate-200 rounded-xl text-center text-slate-500"
+            >
               <i className="fa-solid fa-circle-notch fa-spin mr-1.5" />
               Reading the denial and preparing a draft. This can take up to 25 seconds.
             </div>
           )}
 
           {result && (
-            <div className="space-y-3 pt-3 border-t border-slate-200">
+            <div className="space-y-3 pt-3 border-t border-slate-200" aria-live="polite">
               <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1 font-medium flex items-center gap-1">
                 <i className="fa-solid fa-triangle-exclamation" aria-hidden="true" />
                 {result.label || 'AI draft. Review and edit before sending to the insurer.'}

@@ -14,6 +14,7 @@ import AdminSettings from './AdminSettings.jsx';
 export default function AdminApp({ currentUser, onExit, onSignOut, onShowToast }) {
   const [page, setPage] = useState('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [noticeDismissed, setNoticeDismissed] = useState(false);
 
   const activePage = ADMIN_PAGES.find((item) => item.id === page) || ADMIN_PAGES[0];
 
@@ -65,7 +66,7 @@ export default function AdminApp({ currentUser, onExit, onSignOut, onShowToast }
           <div className="flex items-center gap-2 flex-shrink-0">
             <button
               type="button"
-              className="btn btn-outline text-xs whitespace-nowrap hidden sm:inline-flex"
+              className="btn btn-outline text-xs whitespace-nowrap !hidden sm:!inline-flex"
               onClick={onExit}
             >
               <i className="fa-solid fa-arrow-left text-[10px]" aria-hidden="true" />
@@ -77,7 +78,7 @@ export default function AdminApp({ currentUser, onExit, onSignOut, onShowToast }
                 {currentUser?.name}
               </span>
               <span className="text-[10px] text-slate-500 whitespace-nowrap">
-                {currentUser?.role || 'Admin'} · Demo session
+                {currentUser?.role || 'Admin'} · Trial account
               </span>
             </span>
 
@@ -93,10 +94,6 @@ export default function AdminApp({ currentUser, onExit, onSignOut, onShowToast }
           </div>
         </header>
 
-        <div className="w-full border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-[11px] font-semibold text-amber-900">
-          Admin area · demo data only · every admin action is written to the audit log
-        </div>
-
         <main id="admin-content" tabIndex={-1} className="flex-1">
           <div className="main-container">
             {page === 'overview' && <AdminOverview onNavigate={setPage} />}
@@ -110,10 +107,25 @@ export default function AdminApp({ currentUser, onExit, onSignOut, onShowToast }
           </div>
         </main>
 
+        {!noticeDismissed && (
+          <div role="note" className="trial-notice">
+            <i className="fa-solid fa-circle-info" aria-hidden="true" />
+            <span>Sample data only. Every admin action is written to the audit log.</span>
+            <button
+              type="button"
+              onClick={() => setNoticeDismissed(true)}
+              className="trial-notice__close"
+              aria-label="Dismiss sample-data notice"
+            >
+              <i className="fa-solid fa-xmark" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
         <footer className="border-t border-slate-200 bg-white">
           <div className="main-container px-4 sm:px-6 py-4 text-[11px] text-slate-500 text-center">
-            <strong>Demo · sample data only.</strong> Admin access is enforced by the server; the
-            audit log records identifiers only, never patient data.
+            <strong>Sample data only.</strong> Admin access is enforced by the server; the audit
+            log records identifiers only, never patient data.
           </div>
         </footer>
       </div>

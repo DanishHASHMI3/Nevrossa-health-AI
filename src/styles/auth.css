@@ -97,7 +97,7 @@
   display: none;
 }
 
-/* Compact badge: keep the dot + "Demo" so it never collides with the logo. */
+/* Compact badge: keep the dot + "Trial" so it never collides with the logo. */
 @media (max-width: 639px) {
   .auth-badge__full {
     display: none;
@@ -108,9 +108,19 @@
 }
 
 /* Main column: card centered, no horizontal overflow */
+.auth-card--signup {
+  max-width: 620px;
+}
+
+.auth-card--verify {
+  max-width: 460px;
+}
+
 .auth-main {
   flex: 1 1 auto;
-  min-height: 0;
+  /* Grow past the viewport when the card is tall, so the page scrolls
+     instead of clipping the card against the footer. */
+  min-height: auto;
   width: 100%;
   display: flex;
   align-items: center;
@@ -141,10 +151,10 @@
 }
 
 .auth-logo {
-  width: clamp(38px, 10vw, 52px);
-  height: clamp(38px, 10vw, 52px);
+  width: clamp(44px, 10vw, 56px);
+  height: clamp(44px, 10vw, 56px);
   margin: 0 auto clamp(6px, 1.6vw, 12px);
-  border-radius: 14px;
+  border-radius: 16px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -160,17 +170,17 @@
   letter-spacing: -0.01em;
   color: #fff;
   line-height: 1.15;
-  font-size: clamp(1.3rem, 5vw, 1.85rem);
+  font-size: clamp(1.5rem, 4.5vw, 1.75rem);
 }
 
 .auth-subtitle {
-  margin-top: 3px;
+  margin-top: 4px;
   color: #94a3b8;
-  font-size: clamp(0.66rem, 1.9vw, 0.75rem);
-  line-height: 1.35;
+  font-size: clamp(0.875rem, 2.2vw, 1rem);
+  line-height: 1.4;
 }
 
-/* Demo notice */
+/* Trial notice */
 .auth-notice {
   margin-bottom: clamp(10px, 2.2vw, 18px);
   border: 1px solid rgba(245, 158, 11, 0.3);
@@ -351,13 +361,26 @@
 .auth-form {
   display: flex;
   flex-direction: column;
-  gap: clamp(8px, 1.8vw, 14px);
+  gap: 16px;
+}
+
+/* Two fields per row on tablet and up; one column on phones. */
+.auth-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+@media (min-width: 640px) {
+  .auth-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .auth-label {
   display: block;
-  margin-bottom: 4px;
-  font-size: clamp(0.68rem, 1.9vw, 0.75rem);
+  margin-bottom: 5px;
+  font-size: 0.875rem;
   font-weight: 600;
   color: #cbd5e1;
 }
@@ -400,6 +423,19 @@
   box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.25);
 }
 
+.auth-input--invalid,
+.auth-input--invalid:focus {
+  border-color: #fb7185;
+  box-shadow: 0 0 0 3px rgba(251, 113, 133, 0.18);
+}
+
+.auth-field-error {
+  margin-top: 4px;
+  color: #fda4af;
+  font-size: clamp(0.62rem, 1.8vw, 0.69rem);
+  line-height: 1.35;
+}
+
 .auth-input--password {
   padding-right: 46px;
 }
@@ -439,18 +475,90 @@
 
 .auth-check {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: flex-start;
+  gap: 9px;
   cursor: pointer;
   min-height: 44px;
+  padding-top: 11px;
+  line-height: 1.4;
 }
 
-.auth-check input {
+/* Terms row: checkbox plus body-size label with an inline Terms link. */
+.auth-terms {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 44px;
+  padding-top: 2px;
+}
+
+.auth-terms__check {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.auth-terms__text {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: #cbd5e1;
+}
+
+.auth-inline-link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: #2dd4bf;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.auth-inline-link:hover {
+  color: #5eead4;
+}
+
+/* Dark-theme checkbox: native control, custom painted states. */
+.auth-check input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
   width: 18px;
   height: 18px;
+  margin: 0;
   flex-shrink: 0;
-  border-radius: 4px;
-  accent-color: #14b8a6;
+  border-radius: 5px;
+  border: 1px solid #475569;
+  background-color: #020617;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 12px 12px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.auth-check input[type='checkbox']:hover {
+  border-color: #2dd4bf;
+}
+
+.auth-check input[type='checkbox']:focus-visible {
+  outline: none;
+  border-color: #2dd4bf;
+  box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.28);
+}
+
+.auth-check input[type='checkbox']:checked {
+  border-color: #2dd4bf;
+  background-color: #0d9488;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round' d='M3 8.5l3.2 3.2L13 4.8'/%3E%3C/svg%3E");
+}
+
+.auth-check input[type='checkbox'][aria-invalid='true'] {
+  border-color: #fb7185;
 }
 
 .auth-env {
@@ -500,6 +608,61 @@
   opacity: 0.7;
 }
 
+.auth-submit--compact {
+  width: auto;
+  min-height: 38px;
+  margin: 0;
+  padding: 0 18px;
+  font-size: 12px;
+  border-radius: 10px;
+}
+
+/* Password strength meter */
+.auth-strength {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 5px;
+  min-height: 14px;
+}
+
+.auth-strength__bars {
+  display: inline-grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  width: 104px;
+  flex-shrink: 0;
+}
+
+.auth-strength__bars span {
+  height: 8px;
+  border-radius: 99px;
+  background: #475569;
+  transition: background-color 0.2s ease;
+}
+
+/* The score modifier sits on the bars element itself, not a parent. */
+/* red → amber → green as the password gets stronger */
+.auth-strength__bars.auth-strength--1 span:nth-child(-n + 1) {
+  background: #ef4444;
+}
+.auth-strength__bars.auth-strength--2 span:nth-child(-n + 2) {
+  background: #f59e0b;
+}
+.auth-strength__bars.auth-strength--3 span:nth-child(-n + 3) {
+  background: #22c55e;
+}
+.auth-strength__bars.auth-strength--4 span:nth-child(-n + 4) {
+  background: #16a34a;
+}
+
+.auth-strength__label {
+  color: #94a3b8;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .auth-hint {
   margin-top: clamp(8px, 1.8vw, 14px);
   font-size: clamp(9.5px, 1.9vw, 10.5px);
@@ -543,6 +706,14 @@
 .auth-switch__btn:hover {
   color: #5eead4;
   background: rgba(45, 212, 191, 0.1);
+}
+
+.auth-switch--spread {
+  justify-content: space-between;
+}
+
+.auth-hint--inline {
+  margin-top: 4px;
 }
 
 .auth-card-footer {
@@ -591,6 +762,36 @@
   text-align: left;
 }
 
+.auth-footer__note {
+  margin-bottom: 4px;
+}
+
+.auth-footer__links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: clamp(0.62rem, 1.7vw, 0.72rem);
+  color: #64748b;
+}
+
+.auth-footer__links button {
+  border: 0;
+  background: transparent;
+  color: #94a3b8;
+  font: inherit;
+  font-weight: 600;
+  padding: 2px 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.auth-footer__links button:hover {
+  color: #5eead4;
+}
+
 .auth-footer i {
   flex-shrink: 0;
   margin-top: 2px;
@@ -616,28 +817,39 @@
     font-size: 16px;
   }
   .auth-head {
-    margin-bottom: 10px;
+    margin-bottom: 8px;
   }
   .auth-title {
     font-size: clamp(1.2rem, 4.4vw, 1.55rem);
   }
-  .auth-subtitle,
+  .auth-subtitle {
+    font-size: 0.7rem;
+  }
   .auth-hint,
   .auth-card-footer,
   .auth-roles__hint {
     display: none;
   }
+  .auth-card--signup,
+  .auth-card--verify {
+    max-width: 560px;
+  }
   .auth-main {
-    padding-top: 6px;
-    padding-bottom: calc(8px + env(safe-area-inset-bottom));
+    padding-top: 0;
+    padding-bottom: calc(2px + env(safe-area-inset-bottom));
   }
   .auth-card {
     padding: clamp(14px, 2.4vw, 16px);
+  }
+  /* The tall sign-up card pays for its 16px row rhythm with slimmer chrome. */
+  .auth-card--signup {
+    padding: 12px;
   }
   .auth-label {
     margin-bottom: 2px;
   }
   .auth-role {
+    min-height: 52px;
     padding: 8px;
   }
   .auth-notice {
@@ -645,14 +857,16 @@
     margin-bottom: 10px;
   }
   .auth-fieldset {
-    margin-bottom: 10px;
+    margin-bottom: 16px;
   }
-  .auth-form {
-    gap: 6px;
+  /* Keep the requested 16px rhythm on short laptop screens too. */
+  .auth-form,
+  .auth-grid {
+    gap: 16px;
   }
   .auth-footer {
-    padding-top: 6px;
-    padding-bottom: calc(6px + env(safe-area-inset-bottom));
+    padding-top: 5px;
+    padding-bottom: calc(5px + env(safe-area-inset-bottom));
   }
 }
 
@@ -696,21 +910,247 @@
   }
 }
 
+/* Very short screens: compact the card, never hide the logo, heading,
+   subtitle or the sample-data footer. The page scrolls if it must. */
 @media (max-height: 620px) {
-  .auth-footer,
-  .auth-notice__text {
-    display: none;
-  }
   .auth-notice {
     border: 0;
     background: transparent;
     padding: 0;
     margin-bottom: 8px;
   }
-  .auth-head {
-    display: none;
-  }
   .auth-role {
     min-height: 44px;
+  }
+}
+
+/* ============================================================
+   EMAIL VERIFICATION (simulated)
+   ============================================================ */
+.auth-code-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 9px 11px;
+  border-radius: 11px;
+  border: 1px solid rgba(45, 212, 191, 0.3);
+  background: rgba(13, 148, 136, 0.12);
+  color: #99f6e4;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.auth-code-hint__code {
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  letter-spacing: 0.18em;
+}
+
+.auth-code {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.auth-code__input {
+  width: 100%;
+  min-width: 0;
+  height: 50px;
+  padding: 0;
+  border-radius: 11px;
+  border: 1px solid rgba(51, 65, 85, 0.9);
+  background: rgba(2, 6, 23, 0.7);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: clamp(16px, 5vw, 20px);
+  font-weight: 700;
+  text-align: center;
+  caret-color: #2dd4bf;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.auth-code__input:focus {
+  outline: none;
+  border-color: #2dd4bf;
+  box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.25);
+}
+
+/* ============================================================
+   LEGAL PAGES (Privacy / Terms)
+   ============================================================ */
+.auth-legal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 220;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(2, 6, 23, 0.78);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.auth-legal {
+  width: 100%;
+  max-width: 620px;
+  max-height: min(86vh, 720px);
+  max-height: min(86dvh, 720px);
+  display: flex;
+  flex-direction: column;
+  background: #0f172a;
+  border: 1px solid rgba(45, 212, 191, 0.22);
+  border-radius: 18px;
+  box-shadow: 0 32px 64px -20px rgba(0, 0, 0, 0.9);
+  color: #cbd5e1;
+  overflow: hidden;
+}
+
+.auth-legal__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px 12px;
+  border-bottom: 1px solid rgba(30, 41, 59, 0.9);
+}
+
+.auth-legal__eyebrow {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #2dd4bf;
+}
+
+.auth-legal__title {
+  margin-top: 3px;
+  font-family: var(--font-serif);
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #fff;
+}
+
+.auth-legal__close {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 9px;
+  background: rgba(148, 163, 184, 0.12);
+  color: #94a3b8;
+  cursor: pointer;
+}
+
+.auth-legal__close:hover {
+  background: rgba(148, 163, 184, 0.22);
+  color: #fff;
+}
+
+.auth-legal__intro {
+  padding: 14px 20px 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #94a3b8;
+}
+
+.auth-legal__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 20px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.auth-legal__body h3 {
+  font-size: 12px;
+  font-weight: 700;
+  color: #e2e8f0;
+  margin-bottom: 3px;
+}
+
+.auth-legal__body p {
+  font-size: 12px;
+  line-height: 1.55;
+  color: #94a3b8;
+}
+
+.auth-legal__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid rgba(30, 41, 59, 0.9);
+  font-size: 10.5px;
+  color: #64748b;
+}
+
+@media (max-width: 480px) {
+  .auth-code {
+    gap: 5px;
+  }
+  .auth-code__input {
+    height: 44px;
+    font-size: 16px;
+  }
+  .auth-legal {
+    max-height: 92vh;
+    max-height: 92dvh;
+  }
+  .auth-legal__foot {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    text-align: center;
+  }
+}
+
+/* Width overrides live last so the base `.auth-card` rule cannot win. */
+.auth-card--signup {
+  max-width: 620px;
+}
+
+.auth-card--verify {
+  max-width: 460px;
+}
+
+@media (max-height: 800px) {
+  .auth-card--signup {
+    max-width: 560px;
+  }
+}
+
+/* The login lockup keeps its specified sizes (56px mark, 28px heading,
+   16px subtitle) at every width, phones included. */
+.auth-card--login .auth-logo {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  margin-bottom: 12px;
+  font-size: 24px;
+}
+
+.auth-card--login .auth-title {
+  font-size: 1.75rem;
+}
+
+.auth-card--login .auth-subtitle {
+  font-size: 1rem;
+}
+
+/* Keep the three role labels intact on narrow phones. */
+@media (max-width: 420px) {
+  .auth-role {
+    gap: 4px;
+    padding: 0 2px;
+  }
+  .auth-role__label {
+    font-size: 10px;
+    letter-spacing: -0.01em;
   }
 }

@@ -203,7 +203,7 @@ export default function AdminUsers({ currentUser, onShowToast }) {
   return (
     <div className="page !pt-0">
       <div>
-        <p className="card-title">Accounts &amp; access · demo data</p>
+        <p className="card-title">Accounts &amp; access · sample data</p>
         <h2 className="text-xl sm:text-2xl font-black text-slate-900">Users</h2>
         <p className="text-xs text-slate-500 mt-1 max-w-2xl">
           Add, edit, suspend and reset passwords. Every action is written to the audit log.

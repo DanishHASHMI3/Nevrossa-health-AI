@@ -31,7 +31,7 @@ Differential diagnosis includes recalcitrant ITB friction syndrome vs. high-grad
 
   const handleTransmit = () => {
     onClose();
-    onShowToast?.('Demo only: no transmission was sent to an insurer.', 'info');
+    onShowToast?.('Sample data only: no transmission was sent to an insurer.', 'info');
   };
 
   return (
@@ -46,7 +46,7 @@ Differential diagnosis includes recalcitrant ITB friction syndrome vs. high-grad
         <div className="p-5 border-b border-slate-100 flex justify-between items-start gap-3">
           <h2 id="prior-auth-title" className="font-bold text-base text-slate-900 flex items-center gap-2">
             <i className="fa-solid fa-file-signature text-blue-600" aria-hidden="true" />
-            Prior Authorization Draft (Demo)
+            Prior Authorization Draft (Sample)
           </h2>
           <button type="button" onClick={onClose} className="icon-btn" aria-label="Close">
             <i className="fa-solid fa-xmark" aria-hidden="true" />
@@ -56,7 +56,7 @@ Differential diagnosis includes recalcitrant ITB friction syndrome vs. high-grad
         <div className="p-5 space-y-3 text-xs">
           <p className="text-slate-600">
             Pre-filled sample letter for <strong>BlueCross BlueShield PPO</strong> based on the
-            demo knee injury case.
+            sample knee injury case.
           </p>
 
           <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg font-mono text-[11px] text-slate-800 whitespace-pre-line leading-relaxed max-h-64 overflow-y-auto">

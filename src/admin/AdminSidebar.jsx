@@ -66,7 +66,7 @@ export default function AdminSidebar({
         <button
           type="button"
           onClick={() => setMobileOpen(false)}
-          className="icon-btn lg:hidden !min-w-[32px] !min-h-[32px] text-slate-400 hover:text-white hover:!bg-white/10 flex-shrink-0"
+          className="icon-btn lg:!hidden !min-w-[32px] !min-h-[32px] text-slate-400 hover:text-white hover:!bg-white/10 flex-shrink-0"
           aria-label="Close admin menu"
         >
           <i className="fa-solid fa-xmark text-sm" aria-hidden="true" />
@@ -112,8 +112,8 @@ export default function AdminSidebar({
             <p className="text-[10px] text-amber-300 font-semibold leading-snug break-words mt-0.5">
               {currentUser?.role || 'Admin'}
             </p>
-            <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-amber-400/15 text-amber-300 border border-amber-400/30 text-[9px] font-semibold leading-none">
-              Demo
+            <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-teal-400/15 text-teal-300 border border-teal-400/30 text-[9px] font-semibold leading-none">
+              Trial workspace
             </span>
           </div>
         </div>

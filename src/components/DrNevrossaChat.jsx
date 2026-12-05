@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { addUserMessage, applyAssistantDelta } from '../lib/chatMessages.js';
+import { readChatLanguage, writeChatLanguage } from '../lib/chatLanguage.js';
 
 const MAX_MESSAGE_LENGTH = 1000;
 const MAX_HISTORY_MESSAGES = 10;
@@ -28,7 +29,7 @@ const WELCOME_MESSAGE = {
   canSpeak: false,
   lang: 'en',
   text:
-    "Hello — I'm the Nevrossa AI health information assistant. Ask me general health questions in English, Urdu, Hindi, German, or Punjabi and I'll reply in your language. I can't diagnose conditions or prescribe medicine, and this demo must not be used for real patient information.",
+    "Hello — I'm the Nevrossa AI health information assistant. Ask me general health questions in English, Urdu, Hindi, German, or Punjabi and I'll reply in your language. I can't diagnose conditions or prescribe medicine, and this trial workspace must not be used for real patient information.",
 };
 
 /** Small client-side detector so the UI can set text direction before replying. */
@@ -82,7 +83,8 @@ function findVoice(voices, speechCode) {
 export default function DrNevrossaChat({ isOpen, setIsOpen, externalQuery, onShowToast }) {
   const [messages, setMessages] = useState([WELCOME_MESSAGE]);
   const [inputVal, setInputVal] = useState('');
-  const [language, setLanguage] = useState('auto');
+  // Shared with other AI surfaces (e.g. the vitals summary) via localStorage.
+  const [language, setLanguage] = useState(() => readChatLanguage());
   const [resolvedLang, setResolvedLang] = useState('en');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(null);
@@ -421,6 +423,7 @@ export default function DrNevrossaChat({ isOpen, setIsOpen, externalQuery, onSho
   const handleLanguageChange = (event) => {
     const next = event.target.value;
     setLanguage(next);
+    writeChatLanguage(next);
     if (next !== 'auto') setResolvedLang(next);
     setVoiceNotice(null);
   };

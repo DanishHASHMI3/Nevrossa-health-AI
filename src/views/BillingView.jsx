@@ -13,6 +13,7 @@ export default function BillingView({
   onOpenNewClaim,
   onOpenPriorAuth,
   onShowToast,
+  canUseAppealAI = false,
 }) {
   const [selectedProc, setSelectedProc] = useState('99214');
   const [selectedTier, setSelectedTier] = useState('in');
@@ -166,7 +167,7 @@ export default function BillingView({
                   <p className="font-bold text-slate-800 mt-1">
                     Your Copay: ${c.copay}.00
                   </p>
-                  {isDeniedClaim(c.status) && (
+                  {isDeniedClaim(c.status) && canUseAppealAI && (
                     <button
                       type="button"
                       onClick={() => setAppealClaim(c)}
@@ -194,14 +195,14 @@ export default function BillingView({
 
           <div className="space-y-3 text-xs">
             <div>
-              <label htmlFor="billing-cpt" className="font-bold text-slate-700 block mb-1">
+              <label htmlFor="billing-cpt" className="field-label">
                 Select Procedure / CPT
               </label>
               <select
                 id="billing-cpt"
                 value={selectedProc}
                 onChange={(e) => setSelectedProc(e.target.value)}
-                className="w-full p-2 border border-slate-200 rounded-lg bg-white"
+                className="select"
               >
                 {Object.entries(costTable).map(([code, item]) => (
                   <option key={code} value={code}>
@@ -212,14 +213,14 @@ export default function BillingView({
             </div>
 
             <div>
-              <label htmlFor="billing-tier" className="font-bold text-slate-700 block mb-1">
+              <label htmlFor="billing-tier" className="field-label">
                 Facility Network Tier
               </label>
               <select
                 id="billing-tier"
                 value={selectedTier}
                 onChange={(e) => setSelectedTier(e.target.value)}
-                className="w-full p-2 border border-slate-200 rounded-lg bg-white"
+                className="select"
               >
                 <option value="in">In-Network (Cleveland Clinic Tier 1)</option>
                 <option value="out">Out-of-Network Provider</option>

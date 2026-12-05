@@ -180,7 +180,7 @@ export default function EvaluationView({ models = [], onShowToast }) {
           id="evaluation-model"
           value={modelId}
           onChange={(event) => setModelId(event.target.value)}
-          className="text-xs p-2 border border-slate-200 rounded-lg bg-white min-w-[220px]"
+          className="select min-w-[220px]"
         >
           {modelOptions.map((model) => (
             <option key={model.id} value={model.id}>

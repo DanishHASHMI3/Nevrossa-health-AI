@@ -88,10 +88,10 @@ export default function AdminSettings({ onShowToast }) {
   return (
     <div className="page !pt-0">
       <div>
-        <p className="card-title">Platform configuration · demo data</p>
+        <p className="card-title">Platform configuration · sample data</p>
         <h2 className="text-xl sm:text-2xl font-black text-slate-900">Settings</h2>
         <p className="text-xs text-slate-500 mt-1 max-w-2xl">
-          Admin-level defaults for the demo workspace. Changes are audited.
+          Admin-level defaults for the trial workspace. Changes are audited.
         </p>
       </div>
 

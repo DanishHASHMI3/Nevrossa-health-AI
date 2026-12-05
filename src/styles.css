@@ -204,8 +204,8 @@ blockquote {
   display: flex;
   flex-direction: column;
   background: var(--bg);
-  /* Keep the floating chat button clear of page content and the footer. */
-  padding-bottom: 72px;
+  /* Reserve a lane for the floating chat launcher below the footer. */
+  padding-bottom: 84px;
   transition: margin-right 0.2s ease;
 }
 
@@ -219,25 +219,32 @@ blockquote {
 /* ============================================================
    PAGE SHELL (consistent spacing across every view)
    ============================================================ */
+/* Every page reserves bottom space so the fixed chat launcher can never sit
+   on top of a card, table row or action button. */
 .page {
   width: 100%;
   max-width: 1680px;
   margin: 0 auto;
-  padding: 20px 16px 28px;
+  padding: 20px 16px 92px;
   display: flex;
   flex-direction: column;
   gap: 24px;
 }
 
+/* Top-level card grids share one rhythm on every page. */
+.page > .grid {
+  gap: 20px;
+}
+
 @media (min-width: 640px) {
   .page {
-    padding: 24px 20px 32px;
+    padding: 24px 20px 96px;
   }
 }
 
 @media (min-width: 1024px) {
   .page {
-    padding: 28px 28px 36px;
+    padding: 28px 28px 100px;
     gap: 24px;
   }
 }
@@ -566,6 +573,93 @@ blockquote {
 }
 
 /* ============================================================
+   FORM CONTROLS (one set for every page)
+   ============================================================ */
+.field-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #334155;
+}
+
+.input,
+.select,
+.textarea {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.35;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.textarea {
+  min-height: 96px;
+  resize: vertical;
+}
+
+.select {
+  cursor: pointer;
+}
+
+.select--compact,
+.input--compact {
+  width: auto;
+  min-height: 34px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.input--with-icon {
+  padding-left: 34px;
+}
+
+.labs-filter {
+  width: 100%;
+}
+
+@media (min-width: 640px) {
+  .labs-filter {
+    width: 12rem;
+    flex-shrink: 0;
+  }
+}
+
+.textarea--lg {
+  min-height: 92px;
+  padding: 12px 14px;
+  border-radius: 12px;
+}
+
+.input::placeholder,
+.textarea::placeholder {
+  color: #94a3b8;
+}
+
+.input:focus,
+.select:focus,
+.textarea:focus {
+  outline: none;
+  border-color: var(--medical-blue);
+  box-shadow: 0 0 0 3px rgba(0, 102, 204, 0.12);
+}
+
+.input:disabled,
+.select:disabled,
+.textarea:disabled {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+/* ============================================================
    BUTTONS & BADGES
    ============================================================ */
 .btn {
@@ -638,6 +732,59 @@ blockquote {
   border-radius: 999px;
   font-size: 11px;
   font-weight: 600;
+}
+
+/* ============================================================
+   TRIAL / SAMPLE-DATA NOTICE
+   ============================================================ */
+.trial-notice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 6px 42px 6px 16px;
+  position: relative;
+  border-top: 1px solid #cbd5e1;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.trial-notice > i {
+  color: #0d9488;
+  flex-shrink: 0;
+}
+
+.trial-notice__close {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+}
+
+.trial-notice__close:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+@media (max-width: 640px) {
+  .trial-notice {
+    font-size: 10.5px;
+    padding-left: 12px;
+  }
 }
 
 /* ============================================================

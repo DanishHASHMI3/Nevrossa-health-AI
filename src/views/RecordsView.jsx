@@ -43,7 +43,7 @@ export default function RecordsView({ onOpenUploadLab, onShowToast }) {
 
   const handleDownload = (record) => {
     const body = [
-      'NEVROSSA HEALTH AI — DEMO RECORD',
+      'NEVROSSA HEALTH AI — SAMPLE RECORD',
       'Sample data only. This is not a valid clinical document.',
       '',
       `Title: ${record.title}`,
@@ -52,8 +52,8 @@ export default function RecordsView({ onOpenUploadLab, onShowToast }) {
       `Generated: ${new Date().toISOString()}`,
     ].join('\n');
 
-    downloadTextFile(`nevrossa-demo-${record.id}.txt`, body);
-    onShowToast?.('Demo record downloaded as a text file (sample data).', 'info');
+    downloadTextFile(`nevrossa-sample-${record.id}.txt`, body);
+    onShowToast?.('Sample record downloaded as a text file.', 'info');
     setSelectedRecord(null);
   };
 
@@ -61,7 +61,7 @@ export default function RecordsView({ onOpenUploadLab, onShowToast }) {
     <div className="page">
       <div className="page-header">
         <div>
-          <p className="card-title">Demo Record Repository · Sample Data Only</p>
+          <p className="card-title">Record Repository · Sample Data Only</p>
           <h1 className="page-heading">Medical Records &amp; Diagnostic PDFs</h1>
         </div>
         <button type="button" onClick={onOpenUploadLab} className="btn btn-primary text-xs">
@@ -136,10 +136,10 @@ export default function RecordsView({ onOpenUploadLab, onShowToast }) {
 
             <div className="space-y-3 text-xs text-slate-700">
               <div className="p-3 bg-emerald-50 text-emerald-900 rounded-lg font-mono">
-                Demo document · not a valid clinical record · sample data only
+                Sample document · not a valid clinical record · sample data only
               </div>
               <p>
-                This demo document contains sample diagnostic markers, SOAP assessments, and
+                This sample document contains diagnostic markers, SOAP assessments, and
                 cardiopulmonary data. Sample data only — do not enter real patient information.
               </p>
 
@@ -157,7 +157,7 @@ export default function RecordsView({ onOpenUploadLab, onShowToast }) {
                   className="btn btn-primary text-xs"
                 >
                   <i className="fa-solid fa-download" aria-hidden="true" />
-                  Download Demo Record
+                  Download Sample Record
                 </button>
               </div>
             </div>

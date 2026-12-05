@@ -26,7 +26,7 @@ export default function EncountersView({
         <div className="card p-4">
           <p className="card-title">Completed Encounters YTD</p>
           <p className="text-2xl font-black text-slate-900 mt-1">{encounters.length} Visits</p>
-          <p className="text-xs text-slate-500 mt-1">Demo records · sample data only</p>
+          <p className="text-xs text-slate-500 mt-1">Sample records · sample data only</p>
         </div>
         <div className="card p-4">
           <p className="card-title">Attending Physician</p>

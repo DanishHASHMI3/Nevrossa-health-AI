@@ -87,7 +87,7 @@ export default function AdminClaims() {
   return (
     <div className="page !pt-0">
       <div>
-        <p className="card-title">Revenue cycle · demo data</p>
+        <p className="card-title">Revenue cycle · sample data</p>
         <h2 className="text-xl sm:text-2xl font-black text-slate-900">Claims</h2>
         <p className="text-xs text-slate-500 mt-1 max-w-2xl">
           All claims on file across patients, with payer status and amounts.

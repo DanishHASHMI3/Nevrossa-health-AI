@@ -33,14 +33,14 @@ export default function TelehealthView({ onJoinTelehealth, onShowToast }) {
   ];
 
   const handleBook = (name) => {
-    onShowToast(`Booking request recorded for ${name} (demo only)`, 'success');
+    onShowToast(`Booking request recorded for ${name} (sample data only)`, 'success');
   };
 
   return (
     <div className="page">
       <div className="page-header">
         <div>
-          <p className="card-title">Demo Virtual Examination · Sample Data Only</p>
+          <p className="card-title">Virtual Examination · Sample Data Only</p>
           <h1 className="page-heading">
             Telehealth Consultations
           </h1>
@@ -81,7 +81,7 @@ export default function TelehealthView({ onJoinTelehealth, onShowToast }) {
           <button
             type="button"
             disabled
-            title="Rescheduling is not built in this demo"
+            title="Rescheduling is not available in this trial workspace"
             className="btn btn-outline !text-white !border-white/40 hover:!bg-white/10 text-xs"
           >
             Reschedule

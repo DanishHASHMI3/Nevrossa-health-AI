@@ -24,19 +24,21 @@ import SettingsView from './views/SettingsView.jsx';
 import EvaluationView from './views/EvaluationView.jsx';
 import LoginScreen from './components/auth/LoginScreen.jsx';
 import SignUpScreen from './components/auth/SignUpScreen.jsx';
+import VerifyEmailScreen from './components/auth/VerifyEmailScreen.jsx';
+import LegalDialog from './components/auth/LegalDialog.jsx';
 import AdminApp from './admin/AdminApp.jsx';
 
 /** The admin panel is served at /admin (same bundle, same session cookie). */
 const isAdminPath = () => window.location.pathname.replace(/\/+$/, '') === '/admin';
 
-// Demo personas for the role selector / Switch Role menu. The server session
-// role remains authoritative for API access; these only change the local view.
+// Preview personas for the role menu. The server session role remains
+// authoritative for API access; these only change the local view.
 const PERSONAS = {
   Doctor: {
     role: 'Doctor',
-    name: 'Dr. Demo Clinician',
-    roleBadge: 'Demo Account',
-    avatarInitials: 'DC',
+    name: 'Dr. Trial Clinician',
+    roleBadge: 'Trial account',
+    avatarInitials: 'TC',
   },
   'Billing Staff': {
     role: 'Billing Staff',
@@ -52,11 +54,38 @@ const PERSONAS = {
   },
 };
 
+// Staff roles allowed to use the claim appeal assistant (matches the server).
+const APPEAL_ROLES = ['Doctor', 'Billing Staff', 'Practice Admin', 'Admin'];
+
+const NOTICE_KEY = 'nevrossa.trial-notice-dismissed';
+
+/** Six-digit code used by the simulated email verification screen. */
+function generateVerificationCode() {
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+
 export default function App() {
   // The session lives in an httpOnly cookie; the client only holds the profile.
   const [currentUser, setCurrentUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
-  const [authMode, setAuthMode] = useState('login');
+  const [authMode, setAuthMode] = useState(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('auth') === 'signup'
+        ? 'signup'
+        : 'login';
+    } catch {
+      return 'login';
+    }
+  });
+  const [legalDoc, setLegalDoc] = useState(null);
+  const [pendingVerification, setPendingVerification] = useState(null);
+  const [noticeDismissed, setNoticeDismissed] = useState(() => {
+    try {
+      return window.sessionStorage.getItem(NOTICE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -119,6 +148,7 @@ export default function App() {
 
   const [encounters, setEncounters] = useState([]);
   const [claims, setClaims] = useState([]);
+  const [claimsError, setClaimsError] = useState(null);
   const [labs, setLabs] = useState([]);
   const [models, setModels] = useState([]);
   const [selectedModelId, setSelectedModelId] = useState('gemini-3.5-flash-lite');
@@ -156,12 +186,12 @@ export default function App() {
     }
   };
 
-  const handleSignup = async ({ name, email, password, role }) => {
+  const handleSignup = async (payload) => {
     try {
       const res = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, password, role }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));
 
@@ -169,15 +199,55 @@ export default function App() {
         return { ok: false, error: data.error || 'Could not create the account.' };
       }
 
-      setCurrentUser(data.user);
-      setPersonaRole(role || null);
-      setActivePage('dashboard');
-      setAuthMode('login');
-      showToast(`Welcome, ${data.user.name} (${data.user.role})`, 'success');
+      // The account exists and the session cookie is set, but the workspace
+      // stays closed until the simulated email code is confirmed.
+      setPendingVerification({
+        user: data.user,
+        role: payload.role,
+        code: generateVerificationCode(),
+      });
       return { ok: true };
     } catch (_) {
       return { ok: false, error: 'Could not reach the server. Is the API running?' };
     }
+  };
+
+  const handleVerifyCode = async (entered) => {
+    if (!pendingVerification) return { ok: false, error: 'No pending verification.' };
+    if (String(entered) !== pendingVerification.code) {
+      return { ok: false, error: 'That code is not correct. Check the six digits and try again.' };
+    }
+
+    setCurrentUser(pendingVerification.user);
+    setPersonaRole(pendingVerification.role || null);
+    setActivePage('dashboard');
+    setAuthMode('login');
+    setPendingVerification(null);
+    showToast(`Welcome, ${pendingVerification.user.name} (${pendingVerification.user.role})`, 'success');
+    return { ok: true };
+  };
+
+  const handleResendCode = () => {
+    const code = generateVerificationCode();
+    setPendingVerification((prev) => (prev ? { ...prev, code } : prev));
+    return { code };
+  };
+
+  const handleCancelVerification = async () => {
+    // The register call already issued a cookie; clear it so cancelling cannot
+    // leave an authenticated session behind.
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } catch (_) {}
+    setPendingVerification(null);
+    setAuthMode('signup');
+  };
+
+  const dismissTrialNotice = () => {
+    setNoticeDismissed(true);
+    try {
+      window.sessionStorage.setItem(NOTICE_KEY, '1');
+    } catch (_) {}
   };
 
   const handleDemoLogin = async ({ role } = {}) => {
@@ -186,7 +256,7 @@ export default function App() {
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
-        const message = data.error || 'Demo mode is unavailable.';
+        const message = data.error || 'Trial sign-in is unavailable.';
         showToast(message, 'error');
         return { ok: false, error: message };
       }
@@ -194,10 +264,10 @@ export default function App() {
       setCurrentUser(data.user);
       setPersonaRole(role || null);
       setActivePage('dashboard');
-      showToast('Demo mode: sample data only. Do not enter real patient information.', 'info');
+      showToast('Trial account: sample data only. Do not enter real patient information.', 'info');
       return { ok: true };
     } catch (_) {
-      return { ok: false, error: 'Could not reach the demo server.' };
+      return { ok: false, error: 'Could not reach the trial server.' };
     }
   };
 
@@ -213,13 +283,15 @@ export default function App() {
     setPersonaRole(null);
     setActivePage('dashboard');
     setAuthMode('login');
+    setPendingVerification(null);
+    setLegalDoc(null);
     showToast('Signed out.', 'info');
   };
 
   const handleSwitchRole = (roleId) => {
     if (!PERSONAS[roleId]) return;
     setPersonaRole(roleId);
-    showToast(`Viewing as ${roleId} (demo persona)`, 'info');
+    showToast(`Viewing as ${roleId} (preview role)`, 'info');
   };
 
   const handleRetryData = () => setReloadKey((key) => key + 1);
@@ -229,6 +301,16 @@ export default function App() {
     : currentUser;
 
   const isAdminSession = currentUser?.role === 'Admin';
+
+  // An admin's first screen after sign-in is the admin Overview, not the
+  // clinical dashboard. Browser back/forward still works normally.
+  useEffect(() => {
+    if (!authReady || !currentUser || currentUser.role !== 'Admin') return;
+    if (!isAdminPath()) {
+      window.history.replaceState({}, '', '/admin');
+      setAdminOpen(true);
+    }
+  }, [authReady, currentUser]);
 
   // /admin is admin-only: anyone else is sent back to the clinical suite.
   useEffect(() => {
@@ -269,6 +351,7 @@ export default function App() {
     };
 
     setDataState({ loading: true, error: null });
+    setClaimsError(null);
 
     Promise.allSettled([
       load('/api/patient'),
@@ -292,9 +375,17 @@ export default function App() {
         (r) => r.status === 'rejected'
       ).length;
 
+      // Claims have their own error state so a role that can read claims still
+      // sees the ledger even when another clinical endpoint is unavailable.
+      setClaimsError(
+        claimsRes.status === 'rejected'
+          ? 'Claims could not be loaded from the server.'
+          : null
+      );
+
       setDataState({
         loading: false,
-        error: failed > 0 ? 'Some demo data could not be loaded from the server.' : null,
+        error: failed > 0 ? 'Some sample data could not be loaded from the server.' : null,
       });
     });
 
@@ -341,7 +432,7 @@ export default function App() {
     }
     showToast(
       savedOk
-        ? 'Encounter saved to demo records (sample data only)'
+        ? 'Encounter saved to sample records (sample data only)'
         : 'Server unavailable — encounter kept in this session only.',
       savedOk ? 'success' : 'error'
     );
@@ -372,7 +463,7 @@ export default function App() {
     }
     showToast(
       submittedOk
-        ? 'Claim queued in the demo clearinghouse (sample data only)'
+        ? 'Claim queued in the sample clearinghouse (sample data only)'
         : 'Server unavailable — claim kept in this session only.',
       submittedOk ? 'success' : 'error'
     );
@@ -380,9 +471,9 @@ export default function App() {
 
 
   const handleResetCache = () => {
-    if (window.confirm('Reload the demo and restore the sample dataset?')) {
+    if (window.confirm('Reload the workspace and restore the sample dataset?')) {
       handleRetryData();
-      showToast('Reloading demo data from the sample dataset.', 'info');
+      showToast('Reloading sample data from the seeded dataset.', 'info');
     }
   };
 
@@ -427,16 +518,37 @@ export default function App() {
     return (
       <>
         <Toast toasts={toasts} onDismiss={dismissToast} />
-        {authMode === 'signup' ? (
-          <SignUpScreen onSignup={handleSignup} onShowLogin={() => setAuthMode('login')} />
+        {pendingVerification ? (
+          <VerifyEmailScreen
+            email={pendingVerification.user?.email || ''}
+            code={pendingVerification.code}
+            onVerify={handleVerifyCode}
+            onResend={handleResendCode}
+            onCancel={handleCancelVerification}
+            onShowPrivacy={() => setLegalDoc('privacy')}
+            onShowTerms={() => setLegalDoc('terms')}
+          />
+        ) : authMode === 'signup' ? (
+          <SignUpScreen
+            onSignup={handleSignup}
+            onShowLogin={() => setAuthMode('login')}
+            onShowPrivacy={() => setLegalDoc('privacy')}
+            onShowTerms={() => setLegalDoc('terms')}
+          />
         ) : (
           <LoginScreen
             onLogin={handleLogin}
             onDemoLogin={handleDemoLogin}
             onShowToast={showToast}
             onShowSignup={() => setAuthMode('signup')}
+            onShowReset={() =>
+              showToast('Password reset is simulated in this trial workspace.', 'info')
+            }
+            onShowPrivacy={() => setLegalDoc('privacy')}
+            onShowTerms={() => setLegalDoc('terms')}
           />
         )}
+        <LegalDialog document={legalDoc} onClose={() => setLegalDoc(null)} />
       </>
     );
   }
@@ -492,15 +604,6 @@ export default function App() {
 
       {/* Main Content Area */}
       <div className="main-content">
-        {/* Demo notice sits above the sticky bar so the header menus, which open
-            just below the bar, can never cover it. */}
-        <div
-          role="note"
-          className="w-full border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-[11px] font-semibold text-amber-900"
-        >
-          Demo · sample data only · do not enter real patient information
-        </div>
-
         <TopBar
           patient={patient}
           currentUser={displayUser}
@@ -585,7 +688,8 @@ export default function App() {
                 patient={patient}
                 claims={claims}
                 loading={dataState.loading}
-                error={dataState.error}
+                error={claimsError}
+                canUseAppealAI={APPEAL_ROLES.includes(currentUser?.role)}
                 onRetry={handleRetryData}
                 onOpenNewClaim={() => setClaimModalOpen(true)}
                 onOpenPriorAuth={() => setPriorAuthOpen(true)}
@@ -622,14 +726,30 @@ export default function App() {
           </div>
         </main>
 
+        {/* Slim, dismissible sample-data notice at the bottom of every page. */}
+        {!noticeDismissed && (
+          <div role="note" className="trial-notice">
+            <i className="fa-solid fa-circle-info" aria-hidden="true" />
+            <span>Sample data only. Do not enter real patient information.</span>
+            <button
+              type="button"
+              onClick={dismissTrialNotice}
+              className="trial-notice__close"
+              aria-label="Dismiss sample-data notice"
+            >
+              <i className="fa-solid fa-xmark" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
         {/* Persistent Legal & Clinical Disclaimer */}
         <footer className="border-t border-slate-200 bg-white">
           <div className="main-container px-4 sm:px-6 py-4 text-[11px] sm:text-xs text-slate-500">
             <p className="flex items-start sm:items-center justify-center gap-2 text-center max-w-3xl mx-auto leading-relaxed">
               <i className="fa-solid fa-circle-info text-amber-600 mt-0.5 sm:mt-0 flex-shrink-0" aria-hidden="true" />
               <span>
-                <strong>Demo · sample data only.</strong> Do not enter real patient information. Not
-                a medical device or a substitute for licensed clinical judgment.
+                <strong>Sample data only.</strong> Do not enter real patient information. Not a
+                medical device or a substitute for licensed clinical judgment.
               </span>
             </p>
           </div>

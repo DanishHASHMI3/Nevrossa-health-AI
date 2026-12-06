@@ -57,6 +57,11 @@ const PERSONAS = {
 // Staff roles allowed to use the claim appeal assistant (matches the server).
 const APPEAL_ROLES = ['Doctor', 'Billing Staff', 'Practice Admin', 'Admin'];
 
+// Roles allowed to use "Ask my record" (matches the server), and the staff roles
+// that may pick which patient's record to ask about.
+const ASK_RECORD_ROLES = ['Doctor', 'Practice Admin', 'Admin', 'Patient'];
+const ASK_RECORD_PICKER_ROLES = ['Doctor', 'Practice Admin', 'Admin'];
+
 const NOTICE_KEY = 'nevrossa.trial-notice-dismissed';
 
 /** Six-digit code used by the simulated email verification screen. */
@@ -706,6 +711,8 @@ export default function App() {
 
             {activePage === 'records' && (
               <RecordsView
+                canAskRecord={ASK_RECORD_ROLES.includes(currentUser?.role)}
+                canPickPatient={ASK_RECORD_PICKER_ROLES.includes(currentUser?.role)}
                 onOpenUploadLab={() => setLabUploadOpen(true)}
                 onShowToast={showToast}
               />

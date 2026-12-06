@@ -1,5 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useEscapeKey } from '../lib/useEscapeKey.js';
+import PatientSummaryPanel from './PatientSummaryPanel.jsx';
+import SpeakVisitPanel from './SpeakVisitPanel.jsx';
 
 const CONFIDENCE_BADGE = {
   high: 'bg-emerald-50 text-emerald-700',
@@ -43,12 +45,9 @@ export default function SoapEncounterModal({
   const [codingError, setCodingError] = useState(null);
   const [codingDecisions, setCodingDecisions] = useState({});
 
-  // ---- Voice dictation state (same rules as the chatbot) ----
-  const [isListening, setIsListening] = useState(false);
-  const [voiceNotice, setVoiceNotice] = useState(null);
-  const recognitionRef = useRef(null);
-
-  const MIC_UNAVAILABLE = 'Microphone is not available. You can type your visit details instead.';
+  // ---- Patient summary produced by the "Speak the visit" full flow ----
+  const [flowSummary, setFlowSummary] = useState(null);
+  const [flowSummaryLanguage, setFlowSummaryLanguage] = useState(null);
 
   // ---- Reset create-mode state when a new encounter is opened ----
   useEffect(() => {
@@ -67,73 +66,14 @@ export default function SoapEncounterModal({
       setCodingLoading(false);
       setCodingError(null);
       setCodingDecisions({});
+      setFlowSummary(null);
+      setFlowSummaryLanguage(null);
     }
   }, [encounterToView]);
 
   useEscapeKey(onClose, isOpen);
 
   if (!isOpen) return null;
-
-  /** Voice dictation — microphone permission is requested only when the button is pressed,
-   * exactly like the chatbot. If it fails for any reason, typing still works. */
-  const toggleDictation = () => {
-    if (isListening) {
-      recognitionRef.current?.stop();
-      setIsListening(false);
-      return;
-    }
-
-    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Recognition) {
-      setVoiceNotice(MIC_UNAVAILABLE);
-      onShowToast?.(MIC_UNAVAILABLE, 'info');
-      return;
-    }
-
-    try {
-      const recognition = new Recognition();
-      recognition.lang = navigator.language || 'en-US';
-      recognition.interimResults = true;
-      recognition.continuous = false;
-      recognition.maxAlternatives = 1;
-
-      recognition.onstart = () => {
-        setIsListening(true);
-        setVoiceNotice(null);
-      };
-
-      recognition.onresult = (event) => {
-        let interim = '';
-        let finalTranscript = '';
-        for (let i = event.resultIndex; i < event.results.length; i += 1) {
-          const transcript = event.results[i][0]?.transcript || '';
-          if (event.results[i].isFinal) finalTranscript += transcript;
-          else interim += transcript;
-        }
-        if (finalTranscript.trim()) {
-          // Stop first so a trailing result cannot append again.
-          recognitionRef.current?.stop();
-          setVisitDetails((prev) => (prev ? `${prev} ` : '') + finalTranscript.trim());
-        } else if (interim) {
-          setVisitDetails((prev) => (prev ? `${prev} ` : '') + interim);
-        }
-      };
-
-      recognition.onerror = (event) => {
-        setIsListening(false);
-        if (event.error === 'no-speech' || event.error === 'aborted') return;
-        setVoiceNotice(MIC_UNAVAILABLE);
-      };
-
-      recognition.onend = () => setIsListening(false);
-
-      recognitionRef.current = recognition;
-      recognition.start();
-    } catch {
-      setVoiceNotice(MIC_UNAVAILABLE);
-      setIsListening(false);
-    }
-  };
 
   const handleGenerate = async () => {
     if (!visitDetails.trim() || generating) return;
@@ -184,12 +124,22 @@ export default function SoapEncounterModal({
     await handleGenerate();
   };
 
-  const buildCodingNote = () =>
+  /** SOAP note text for the AI coding and patient-summary requests. */
+  const buildSoapText = () =>
     [
       `Subjective: ${soap.subjective || 'not provided'}`,
       `Objective: ${soap.objective || 'not provided'}`,
       `Assessment: ${soap.assessment || 'not provided'}`,
       `Plan: ${soap.plan || 'not provided'}`,
+    ].join('\n\n');
+
+  /** SOAP note text for a saved encounter (used by the patient summary). */
+  const soapTextFor = (savedSoap) =>
+    [
+      `Subjective: ${savedSoap?.subjective || 'not provided'}`,
+      `Objective: ${savedSoap?.objective || 'not provided'}`,
+      `Assessment: ${savedSoap?.assessment || 'not provided'}`,
+      `Plan: ${savedSoap?.plan || 'not provided'}`,
     ].join('\n\n');
 
   const handleSuggestCodes = async () => {
@@ -202,7 +152,7 @@ export default function SoapEncounterModal({
       const res = await fetch('/api/ai/coding', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ note: buildCodingNote() }),
+        body: JSON.stringify({ note: buildSoapText() }),
       });
 
       if (res.status === 401) {
@@ -402,6 +352,11 @@ ${soap.plan}`,
               </p>
             </div>
 
+            <PatientSummaryPanel
+              note={soapTextFor(encounterToView.soap)}
+              onShowToast={onShowToast}
+            />
+
             <div className="flex justify-between items-center pt-2">
               <span className="text-[11px] text-slate-400 font-mono">
                 Cryptographic Signature: #SHA256-48c9e7b1
@@ -448,52 +403,28 @@ ${soap.plan}`,
         </div>
 
         <form className="p-5 space-y-4 text-xs" onSubmit={handleSave}>
-          {/* Visit details input — the source for the AI SOAP note */}
-          <div>
-            <label className="font-bold text-slate-700 flex items-center gap-2">
-              Visit Details
-              <span className="text-slate-400 font-normal">(chief complaint, history, vitals, exam findings)</span>
-            </label>
-            <div className="mt-1 flex gap-2">
-              <textarea
-                rows={4}
-                value={visitDetails}
-                onChange={(e) => setVisitDetails(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault();
-                    handleGenerate();
-                  }
-                }}
-                maxLength={4000}
-                className="textarea mt-1 flex-1 w-full"
-                placeholder="Type the visit details here, or use voice dictation…"
-                aria-label="Visit details for SOAP note"
-              />
-              <button
-                type="button"
-                onClick={toggleDictation}
-                className={`voice-btn flex items-center justify-center w-11 h-11 rounded-lg border ${
-                  isListening ? 'listening border-rose-400 bg-rose-50' : 'border-slate-200 bg-white'
-                }`}
-                title={isListening ? 'Stop dictation' : 'Dictate visit details'}
-                aria-label={isListening ? 'Stop voice dictation' : 'Start voice dictation'}
-              >
-                <i className={`fa-solid ${isListening ? 'fa-microphone-slash' : 'fa-microphone'}`} />
-              </button>
-            </div>
-            {voiceNotice && (
-              <p className="mt-1 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1">
-                {voiceNotice}
-              </p>
-            )}
-            <div className="flex justify-between mt-1">
-              <p className="text-[10px] text-slate-400">Press Enter to generate · max 4,000 characters</p>
-              <p className="text-[10px] text-slate-400">
-                {visitDetails.length}/4000
-              </p>
-            </div>
-          </div>
+          {/* Dictation, editable transcript and the three-step AI flow. */}
+          <SpeakVisitPanel
+            transcript={visitDetails}
+            onTranscriptChange={setVisitDetails}
+            onSoapResult={(data) => {
+              setSoap(data.note || {});
+              setSoapLabel(data.label || '');
+              setAiMeta(data.meta || null);
+              setGenerated(true);
+              setAiError(null);
+            }}
+            onCodingResult={(data) => {
+              setCodingResult(data);
+              setCodingDecisions({});
+              setCodingError(null);
+            }}
+            onSummaryResult={(data, language) => {
+              setFlowSummary(data || null);
+              setFlowSummaryLanguage(language || null);
+            }}
+            onShowToast={onShowToast}
+          />
 
           {/* AI-generated SOAP note section */}
           {generated && soapLabel && (
@@ -751,6 +682,17 @@ ${soap.plan}`,
                 )}
               </div>
             </div>
+          )}
+
+          {/* Patient-facing take-home draft. Copy / Print / Listen stay disabled
+              until a clinician marks the draft reviewed. */}
+          {generated && (
+            <PatientSummaryPanel
+              note={buildSoapText()}
+              presetDraft={flowSummary}
+              presetLanguage={flowSummaryLanguage}
+              onShowToast={onShowToast}
+            />
           )}
 
           {/* Generate button — shown when no note exists yet */}

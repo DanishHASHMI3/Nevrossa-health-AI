@@ -328,6 +328,34 @@ export async function listLabs(session, scope) {
   return rows;
 }
 
+export async function listVitals(session, scope) {
+  const activeScope = scope === undefined ? await patientScope(session) : scope;
+  const clause = scopeClause(activeScope);
+  const { rows } = await query(
+    `SELECT * FROM vitals${clause.sql} ORDER BY recorded_at DESC`,
+    clause.params
+  );
+  return rows;
+}
+
+export async function listPatientAppointments(session, scope) {
+  const activeScope = scope === undefined ? await patientScope(session) : scope;
+  const clause = scopeClause(activeScope);
+  const { rows } = await query(
+    `SELECT * FROM appointments${clause.sql} ORDER BY starts_at DESC`,
+    clause.params
+  );
+  return rows;
+}
+
+/** Minimal patient directory for the staff patient picker. */
+export async function listPatientDirectory() {
+  const { rows } = await query(
+    'SELECT id, mrn, full_name FROM patients ORDER BY full_name ASC'
+  );
+  return rows;
+}
+
 export async function listMeals(session, scope) {
   const activeScope = scope === undefined ? await patientScope(session) : scope;
   const clause = scopeClause(activeScope);

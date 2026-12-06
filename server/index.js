@@ -11,7 +11,7 @@ import { GoogleGenAI } from '@google/genai';
 import {
   SYSTEM_INSTRUCTION_V2,
   RESPONSE_SCHEMA,
-  SYSTEM_INSTRUCTION_V2_SOAP,
+  buildSoapSystemInstruction,
   SOAP_RESPONSE_SCHEMA,
   SOAP_NOTE_LABEL,
   DISCLAIMER,
@@ -42,6 +42,9 @@ import {
   listClaims,
   createClaim,
   listLabs,
+  listVitals,
+  listPatientAppointments,
+  listPatientDirectory,
   listMeals,
   createMeal,
   listPriorAuthorizations,
@@ -72,6 +75,9 @@ import { createCodingHandler } from './coding.js';
 import { createAppealHandler } from './appeal.js';
 import { createVitalsHandler } from './aiVitals.js';
 import { createLabsHandler } from './aiLabs.js';
+import { createPatientSummaryHandler } from './patientSummary.js';
+import { createClaimRiskHandler } from './claimRisk.js';
+import { createAskRecordHandler } from './askRecord.js';
 import adminRouter from './admin.js';
 
 // Check GEMINI_API_KEY presence
@@ -108,6 +114,37 @@ const codingHandler = createCodingHandler({ getAi: () => ai, modelId: DEFAULT_MO
 const appealHandler = createAppealHandler({ getAi: () => ai, modelId: DEFAULT_MODEL });
 const vitalsHandler = createVitalsHandler({ getAi: () => ai, modelId: DEFAULT_MODEL });
 const labsHandler = createLabsHandler({ getAi: () => ai, modelId: DEFAULT_MODEL });
+const claimRiskHandler = createClaimRiskHandler({
+  getAi: () => ai,
+  modelId: DEFAULT_MODEL,
+  // Duplicate rule: compare the draft with the claims already on file for this session.
+  loadClaimHistory: async (req) => {
+    const rows = await listClaims(req.session);
+    return rows.map((row) => ({ cpt: row.cpt, serviceDate: row.service_date, status: row.status }));
+  },
+});
+const patientSummaryHandler = createPatientSummaryHandler({
+  getAi: () => ai,
+  modelId: DEFAULT_MODEL,
+});
+const askRecordHandler = createAskRecordHandler({
+  getAi: () => ai,
+  modelId: DEFAULT_MODEL,
+  // The data layer enforces the patient scope: a patient resolves to their own
+  // record, and staff resolve the patient they selected.
+  resolvePatientId: (req, requestedId) => resolveWritablePatientId(req.session, requestedId),
+  loadRecords: async (req, patientId) => {
+    const scope = [patientId];
+    const [labs, vitals, encounters, claims, appointments] = await Promise.all([
+      listLabs(req.session, scope),
+      listVitals(req.session, scope),
+      listEncounters(req.session, scope),
+      listClaims(req.session, scope),
+      listPatientAppointments(req.session, scope),
+    ]);
+    return { labs, vitals, encounters, claims, appointments };
+  },
+});
 
 /** Wall-clock budget for one model attempt inside a triage fallback chain. */
 const TRIAGE_ATTEMPT_TIMEOUT_MS = 6_000;
@@ -254,6 +291,27 @@ const labsLimiter = createRateLimiter({
   max: 20,
   keyPrefix: 'labs',
   message: 'AI lab explanation limit reached. Please wait a few minutes before trying again.',
+});
+
+const claimRiskLimiter = createRateLimiter({
+  windowMs: 5 * 60_000,
+  max: 20,
+  keyPrefix: 'claim-risk',
+  message: 'Claim risk check limit reached. Please wait a few minutes before trying again.',
+});
+
+const patientSummaryLimiter = createRateLimiter({
+  windowMs: 5 * 60_000,
+  max: 20,
+  keyPrefix: 'patient-summary',
+  message: 'Patient summary limit reached. Please wait a few minutes before trying again.',
+});
+
+const askRecordLimiter = createRateLimiter({
+  windowMs: 5 * 60_000,
+  max: 20,
+  keyPrefix: 'ask-record',
+  message: 'Ask-my-record limit reached. Please wait a few minutes before trying again.',
 });
 
 const chatHandler = createChatHandler({ getAi: () => ai, modelId: DEFAULT_MODEL });
@@ -672,7 +730,7 @@ app.post(
   requireRole('Doctor', 'Practice Admin', 'Admin'),
   async (req, res) => {
   const startTime = Date.now();
-  const { visitDetails = '', modelId = DEFAULT_MODEL } = req.body || {};
+  const { visitDetails = '', modelId = DEFAULT_MODEL, language = 'en' } = req.body || {};
 
   // Input validation
   if (typeof visitDetails !== 'string' || visitDetails.trim().length === 0) {
@@ -680,6 +738,10 @@ app.post(
   }
   if (visitDetails.length > 4000) {
     return res.status(400).json({ error: 'Visit details exceed the maximum of 4,000 characters.' });
+  }
+  // Dictation language only changes the instruction; the note is always English.
+  if (!['en', 'ur', 'pa'].includes(language)) {
+    return res.status(400).json({ error: 'Choose a supported dictation language.' });
   }
 
   const selectedModelObj = AVAILABLE_MODELS.find((m) => m.id === modelId);
@@ -697,7 +759,7 @@ app.post(
       model: targetModelId,
       contents: { parts: [{ text: visitDetails.trim() }] },
       config: {
-        systemInstruction: SYSTEM_INSTRUCTION_V2_SOAP,
+        systemInstruction: buildSoapSystemInstruction(language),
         responseMimeType: 'application/json',
         responseSchema: SOAP_RESPONSE_SCHEMA,
         temperature: 0.2,
@@ -741,6 +803,7 @@ app.post(
       JSON.stringify({
         event: 'soap_request',
         textLength: visitDetails.length,
+        language,
         modelId: chosenModel,
         latencyMs,
         tokens: promptTokens + completionTokens,
@@ -768,6 +831,7 @@ app.post(
         event: 'soap_error',
         incidentId,
         textLength: typeof visitDetails === 'string' ? visitDetails.length : 0,
+        language,
         modelId: targetModelId,
         latencyMs,
         failed: true,
@@ -845,6 +909,51 @@ app.post(
   labsLimiter,
   requireRole('Doctor', 'Admin', 'Patient'),
   labsHandler
+);
+
+/**
+ * AI patient visit summary endpoint
+ * Doctor and Admin only, rate limited. Accepts the reviewed SOAP note text and
+ * a target language — never patient names, IDs or dates of birth. Returns a
+ * plain-language draft that a clinician must review before sharing; logs
+ * metadata only.
+ */
+app.post(
+  '/api/ai/patient-summary',
+  patientSummaryLimiter,
+  requireRole('Doctor', 'Admin'),
+  patientSummaryHandler
+);
+
+/**
+ * AI claim risk check endpoint
+ * Billing staff, Doctor and Admin only, rate limited, input validated (max
+ * 4,000 characters). Deterministic rules run in server code first (prior
+ * authorization, diagnosis vs CPT level, duplicate claim); Gemini then explains
+ * the findings with a 25-second timeout. Never sends or logs patient names or
+ * IDs, and never promises approval.
+ */
+app.post(
+  '/api/ai/claim-risk',
+  claimRiskLimiter,
+  requireRole('Doctor', 'Billing Staff', 'Practice Admin', 'Admin'),
+  claimRiskHandler
+);
+
+/**
+ * Ask-my-record endpoint
+ * Any signed-in role, rate limited, question validated (max 500 characters).
+ * The data layer resolves the patient, so a patient can only reach their own
+ * record; staff may pass the selected patient's id. Server code picks the
+ * relevant labs, vitals, encounters, claims and appointments by keyword and
+ * date, then Gemini answers from those entries with a 25-second timeout.
+ * Patient names and IDs never reach the model; logs are metadata only.
+ */
+app.post(
+  '/api/ai/ask-record',
+  askRecordLimiter,
+  requireRole('Doctor', 'Practice Admin', 'Admin', 'Patient'),
+  askRecordHandler
 );
 
 /**
@@ -960,6 +1069,17 @@ async function auditRead(req, resourceType, count, patientId = null) {
     details: { count },
   });
 }
+
+app.get(
+  '/api/patients',
+  requireRole('Doctor', 'Practice Admin', 'Admin'),
+  asyncRoute(async (req, res) => {
+    const rows = await listPatientDirectory();
+    return res.json(
+      rows.map((row) => ({ id: row.id, mrn: row.mrn, name: row.full_name }))
+    );
+  })
+);
 
 app.get(
   '/api/patient',

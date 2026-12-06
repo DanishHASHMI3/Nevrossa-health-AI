@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { downloadTextFile } from '../lib/download.js';
+import AskRecordPanel from '../components/AskRecordPanel.jsx';
 
 const RECORDS = [
   {
@@ -28,7 +29,12 @@ const RECORDS = [
   },
 ];
 
-export default function RecordsView({ onOpenUploadLab, onShowToast }) {
+export default function RecordsView({
+  onOpenUploadLab,
+  onShowToast,
+  canAskRecord = false,
+  canPickPatient = false,
+}) {
   const [selectedRecord, setSelectedRecord] = useState(null);
 
   // Escape closes the record viewer.
@@ -69,6 +75,8 @@ export default function RecordsView({ onOpenUploadLab, onShowToast }) {
           Import External Record
         </button>
       </div>
+
+      {canAskRecord && <AskRecordPanel canPickPatient={canPickPatient} />}
 
       <div className="card">
         {RECORDS.length === 0 ? (

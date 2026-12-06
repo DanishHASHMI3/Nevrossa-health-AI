@@ -5,6 +5,19 @@ export const SYSTEM_INSTRUCTION_V2 = `You are Nevrossa, a cautious health-guidan
 
 export const SYSTEM_INSTRUCTION_V2_SOAP = `You are a clinical documentation assistant. Your job is to organize the visit details a clinician has already provided into a structured SOAP note. You do NOT invent symptoms, vitals, examination findings, test results, or medications. If a piece of information was not provided, write "not provided" for that section. Never state a diagnosis as final — assessment items must be worded as "possible" or "consider". Keep the note factual, concise, and clinically neutral. Respond ONLY with JSON matching the schema below.`;
 
+// When the visit was dictated in Urdu or Punjabi, the record stays in English.
+// English dictation needs no extra rule, so the SOAP prompt is unchanged.
+export const SOAP_SOURCE_LANGUAGE_INSTRUCTIONS = {
+  ur: 'The visit details were dictated in Urdu. Write the entire SOAP note in English for the medical record, translating faithfully. Keep every clinical fact, value and negation exactly as dictated, and do not add or omit information.',
+  pa: 'The visit details were dictated in Punjabi. Write the entire SOAP note in English for the medical record, translating faithfully. Keep every clinical fact, value and negation exactly as dictated, and do not add or omit information.',
+};
+
+/** SOAP system instruction for the dictation language; English adds nothing. */
+export function buildSoapSystemInstruction(language = 'en') {
+  const rule = SOAP_SOURCE_LANGUAGE_INSTRUCTIONS[language];
+  return rule ? `${SYSTEM_INSTRUCTION_V2_SOAP} ${rule}` : SYSTEM_INSTRUCTION_V2_SOAP;
+}
+
 export const SOAP_RESPONSE_SCHEMA = {
   type: Type.OBJECT,
   description: 'A structured SOAP note organized from the clinician-provided visit details.',
@@ -242,6 +255,111 @@ export const LABS_RESPONSE_SCHEMA = {
 
 export const LABS_LABEL = 'AI explanation of sample data. Not medical advice.';
 
+export const SYSTEM_INSTRUCTION_PATIENT_SUMMARY = `You are a patient communication assistant. You turn a clinician's SOAP note into a short take-home summary the patient can understand. Use ONLY the facts written in the note: never add a diagnosis, a medicine, a dose, a test, a test result, a measurement, a date or a follow-up interval that the note does not state. If the note does not say something the patient would want to know, write "ask your doctor" for that point instead of guessing. Never soften or omit an instruction the clinician wrote in the plan, and never tell the patient to stop or change a treatment. Write at about a 6th grade reading level: short, kind, simple sentences, no medical jargon, abbreviations spelled out, second person ("you"). The summary should say in plain words what was found, what the plan is, and what to watch for. For the urgent-help line, use any warning signs already in the note; if the note has none, give one generic sentence naming only common red flags (trouble breathing, chest pain, fainting, heavy bleeding) and tell the patient to contact a clinician or local emergency services. This is a draft a clinician must review before the patient sees it. Respond ONLY with JSON matching the schema.`;
+
+export const PATIENT_SUMMARY_LANGUAGE_INSTRUCTIONS = {
+  en: 'Write every text field in English.',
+  ur: 'Write every text field in Urdu (اردو). Keep sentences short; the app displays Urdu right to left.',
+  pa: 'Write every text field in Punjabi (ਪੰਜਾਬੀ, Gurmukhi script).',
+  de: 'Write every text field in German (Deutsch), using simple everyday words.',
+};
+
+export const PATIENT_SUMMARY_RESPONSE_SCHEMA = {
+  type: Type.OBJECT,
+  description: 'A plain-language patient visit summary drafted from one SOAP note.',
+  properties: {
+    summary: {
+      type: Type.STRING,
+      description:
+        'Four to eight short sentences at about a 6th grade reading level covering what was found, what the plan is, and what to watch for. Start the relevant sentences with plain labels such as "What we found", "Your plan" and "What to watch for". Only facts from the note; "ask your doctor" where the note is silent.',
+    },
+    whenToSeekUrgentHelp: {
+      type: Type.STRING,
+      description:
+        'One or two short sentences telling the patient when to seek urgent help, using warning signs from the note or common red flags only. No diagnosis, medicine, dose or test result.',
+    },
+  },
+  required: ['summary', 'whenToSeekUrgentHelp'],
+};
+
+export const PATIENT_SUMMARY_LABEL = 'AI draft for the patient. The doctor must review before sharing.';
+
+
+export const SYSTEM_INSTRUCTION_CLAIM_RISK = `You are a billing compliance assistant. You explain claim risk findings to a billing team. The app has already run deterministic rule checks in server code and gives you the exact findings; use ONLY those facts and the draft claim fields supplied. Never invent a payer rule, a coverage policy, a code description or a patient detail, and never say a rule applies to a payer unless the request says so — for anything not stated in the supplied rules, say "verify with the payer". Never promise, predict or imply that a claim will be approved or paid. For every finding supplied, write one short plain-language explanation of why it matters and one concrete suggested fix the billing team can take before submitting. Do not add findings that were not supplied and do not repeat patient identifiers. Respond ONLY with JSON matching the schema.`;
+
+export const CLAIM_RISK_RULE_IDS = [
+  'prior_auth_missing',
+  'diagnosis_cpt_mismatch',
+  'duplicate_claim',
+];
+
+export const CLAIM_RISK_RESPONSE_SCHEMA = {
+  type: Type.OBJECT,
+  description: 'Plain-language explanations for the rule findings supplied by the server.',
+  properties: {
+    issues: {
+      type: Type.ARRAY,
+      description:
+        'One entry for each finding supplied in the request, using the same rule id. No new findings.',
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          rule: {
+            type: Type.STRING,
+            enum: CLAIM_RISK_RULE_IDS,
+            description: 'The rule id copied exactly from the supplied finding.',
+          },
+          explanation: {
+            type: Type.STRING,
+            description:
+              'One or two short sentences in plain language explaining why this finding matters for the claim. Only supplied facts; say "verify with the payer" where a payer rule is not supplied.',
+          },
+          suggestedFix: {
+            type: Type.STRING,
+            description:
+              'One concrete next step for the billing team before submitting. Never promise approval.',
+          },
+        },
+        required: ['rule', 'explanation', 'suggestedFix'],
+      },
+    },
+  },
+  required: ['issues'],
+};
+
+export const CLAIM_RISK_LABEL =
+  'AI and rule-based check. Verify with the payer before submitting.';
+
+export const SYSTEM_INSTRUCTION_ASK_RECORD = `You are a medical records assistant. Answer ONLY from the record entries provided in the request. Quote values, units and dates exactly as they appear; never round, convert or restate them. If the record entries do not contain the answer, reply exactly "I could not find that in the record" and list no sources. Never use outside knowledge and never invent a record, value, date or provider. Never diagnose a condition and never advise on medicines, doses or treatments. Reply in the language of the question. When your answer uses record entries, list those record numbers in sources. Respond ONLY with JSON matching the schema.`;
+
+export const ASK_RECORD_LABEL = 'AI answers from sample records only.';
+
+export const ASK_RECORD_RESPONSE_SCHEMA = {
+  type: Type.OBJECT,
+  description: 'An answer grounded only in the supplied record entries, with the records used.',
+  properties: {
+    answer: {
+      type: Type.STRING,
+      description:
+        'A short plain-language answer in the language of the question. If the entries do not contain it, exactly "I could not find that in the record".',
+    },
+    sources: {
+      type: Type.ARRAY,
+      description: 'The record numbers used for the answer. Empty when nothing was found.',
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          record: {
+            type: Type.INTEGER,
+            description: 'The number of a record entry in the supplied list.',
+          },
+        },
+        required: ['record'],
+      },
+    },
+  },
+  required: ['answer', 'sources'],
+};
 
 export const SOAP_NOTE_LABEL = 'AI draft. The clinician must review and edit before saving.';
 

@@ -1,0 +1,9 @@
+Add an "Ask my record" assistant on the Medical Records page. Never print, log or commit GEMINI_API_KEY.
+
+1. Backend: POST /api/ai/ask-record. Requires login and is rate limited. Input max 500 characters: the question and, for doctors and admins, the selected patient. A patient may only ask about their own record, enforced on the server. In server code, select only the records relevant to the question (labs, vitals, encounters, claims, appointments) by keyword and date, then send just those records to Gemini with a 25 second timeout.
+2. System prompt: answer ONLY from the records provided, quote values and dates exactly, and if the answer is not in them say "I could not find that in the record". Never diagnose, never advise on medicines. Reply in the language of the question.
+3. Return JSON: the answer and a list of sources (record type, date, id). Strict schema, handle malformed output.
+4. Frontend: a chat-style box at the top of the Medical Records page with example questions as chips ("What were my last lab results?"). Show the answer with a "Sources" row of chips that scroll to the record. Label it "AI answers from sample records only."
+5. No patient names or IDs sent to Gemini. Log metadata only.
+6. Tests for the role check (a patient cannot read another patient), the not-found answer and malformed output.
+7. Run the build. Do not commit or push. List every file you changed.

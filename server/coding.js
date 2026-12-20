@@ -19,6 +19,7 @@ import {
   CODING_LABEL,
 } from './prompt.js';
 import { verifyCodingSuggestions } from './codingReference.js';
+import { AI_BUSY_MESSAGE, isGeminiUnavailable, withGeminiRetry } from './geminiRetry.js';
 
 export { CODING_LABEL };
 
@@ -166,19 +167,24 @@ export function createCodingHandler({
     });
 
     try {
-      const callPromise = ai.models.generateContent({
-        model: modelId,
-        contents: { parts: [{ text: parsed.note }] },
-        config: {
-          systemInstruction: SYSTEM_INSTRUCTION_CODING,
-          responseMimeType: 'application/json',
-          responseSchema: CODING_RESPONSE_SCHEMA,
-          temperature: 0.1,
-          abortSignal: controller.signal,
-          // Fail fast instead of retrying silently behind the UI spinner.
-          httpOptions: { retryOptions: { attempts: 1 } },
-        },
-      });
+      // 503 UNAVAILABLE is retried three times total; every other error fails fast.
+      const callPromise = withGeminiRetry(
+        () =>
+          ai.models.generateContent({
+            model: modelId,
+            contents: { parts: [{ text: parsed.note }] },
+            config: {
+              systemInstruction: SYSTEM_INSTRUCTION_CODING,
+              responseMimeType: 'application/json',
+              responseSchema: CODING_RESPONSE_SCHEMA,
+              temperature: 0.1,
+              abortSignal: controller.signal,
+              // Fail fast instead of retrying silently behind the UI spinner.
+              httpOptions: { retryOptions: { attempts: 1 } },
+            },
+          }),
+        { signal: controller.signal, label: 'coding', logger }
+      );
 
       const response = await Promise.race([callPromise, timeoutPromise]);
       const latencyMs = Date.now() - startedAt;
@@ -231,7 +237,9 @@ export function createCodingHandler({
       );
 
       return res.status(503).json({
-        error: `The coding assistant is temporarily unavailable. Reference: ${incidentId}`,
+        error: isGeminiUnavailable(err)
+          ? AI_BUSY_MESSAGE
+          : `The coding assistant is temporarily unavailable. Reference: ${incidentId}`,
       });
     } finally {
       clearTimeout(timeoutId);

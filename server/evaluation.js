@@ -11,6 +11,7 @@ import {
   RESPONSE_SCHEMA,
   MODEL_RATES,
 } from './prompt.js';
+import { withGeminiRetry } from './geminiRetry.js';
 
 // In-memory evaluation log for the current server lifecycle
 const runLogs = [];
@@ -132,16 +133,21 @@ async function generateWithFallback(aiClient, { modelId, contents, config }) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), EVALUATION_ATTEMPT_TIMEOUT_MS);
     try {
-      const response = await aiClient.models.generateContent({
-        model,
-        contents,
-        config: {
-          ...config,
-          abortSignal: controller.signal,
-          // Fail fast: no silent SDK backoff behind the UI spinner.
-          httpOptions: { retryOptions: { attempts: 1 } },
-        },
-      });
+      // 503 UNAVAILABLE is retried three times per model before the next model.
+      const response = await withGeminiRetry(
+        () =>
+          aiClient.models.generateContent({
+            model,
+            contents,
+            config: {
+              ...config,
+              abortSignal: controller.signal,
+              // Fail fast: no silent SDK backoff behind the UI spinner.
+              httpOptions: { retryOptions: { attempts: 1 } },
+            },
+          }),
+        { signal: controller.signal, label: `evaluation:${model}` }
+      );
       return { response, effectiveModel: model };
     } catch (err) {
       lastError = err;

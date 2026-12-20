@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { addUserMessage, applyAssistantDelta } from '../lib/chatMessages.js';
 import { readChatLanguage, writeChatLanguage } from '../lib/chatLanguage.js';
+import { isAiBusyMessage, tryAgainButtonClass } from '../lib/aiBusy.js';
 
 const MAX_MESSAGE_LENGTH = 1000;
 const MAX_HISTORY_MESSAGES = 10;
@@ -198,7 +199,7 @@ export default function DrNevrossaChat({ isOpen, setIsOpen, externalQuery, onSho
     setIsSpeaking(false);
   };
 
-  const sendMessage = async (rawText) => {
+  const sendMessage = async (rawText, { appendUserMessage = true } = {}) => {
     const text = (rawText ?? inputVal).trim();
     // `pending` is state and lags a render behind; `sendingRef` closes the window
     // where a double click or a re-fired effect starts a second request.
@@ -211,7 +212,11 @@ export default function DrNevrossaChat({ isOpen, setIsOpen, externalQuery, onSho
 
     sendingRef.current = true;
 
-    const history = buildHistory(messages);
+    // A retry re-sends the last question without adding a second copy of it.
+    const historySource = appendUserMessage
+      ? messages
+      : messages.slice(0, messages.map((m) => m.sender).lastIndexOf('user'));
+    const history = buildHistory(historySource);
     const guessed = autoDetectLanguage(text);
     if (language === 'auto') setResolvedLang(guessed);
 
@@ -222,8 +227,10 @@ export default function DrNevrossaChat({ isOpen, setIsOpen, externalQuery, onSho
       lang: guessed,
     };
 
-    setMessages((prev) => addUserMessage(prev, userMessage));
-    setInputVal('');
+    if (appendUserMessage) {
+      setMessages((prev) => addUserMessage(prev, userMessage));
+      setInputVal('');
+    }
     setError(null);
     setVoiceNotice(null);
     setPending(true);
@@ -323,6 +330,14 @@ export default function DrNevrossaChat({ isOpen, setIsOpen, externalQuery, onSho
         speakText(replyText, replyLang);
       }
     }
+  };
+
+  /** Re-asks the last question after the busy message, without duplicating it. */
+  const retryLastReply = () => {
+    const lastUser = [...messages].reverse().find((m) => m.sender === 'user');
+    if (!lastUser || pending) return;
+    setError(null);
+    sendMessage(lastUser.text, { appendUserMessage: false });
   };
 
   // Queries sent from elsewhere in the app (e.g. "Ask AI" buttons). App keeps
@@ -595,6 +610,12 @@ export default function DrNevrossaChat({ isOpen, setIsOpen, externalQuery, onSho
               <div className="mb-2 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-[11px] text-rose-700">
                 <i className="fa-solid fa-circle-exclamation mt-0.5" />
                 <span className="flex-1">{error}</span>
+                {isAiBusyMessage(error) && (
+                  <button type="button" onClick={retryLastReply} className={tryAgainButtonClass}>
+                    <i className="fa-solid fa-rotate-right mr-1" aria-hidden="true" />
+                    Try again
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setError(null)}

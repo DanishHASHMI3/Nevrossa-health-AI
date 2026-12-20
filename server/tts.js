@@ -14,6 +14,7 @@
  */
 
 import { CHAT_LANGUAGE_CODES } from './chat.js';
+import { withGeminiRetry } from './geminiRetry.js';
 
 /** Longest text we will synthesize. Chat replies are capped near this anyway. */
 export const MAX_TTS_TEXT_LENGTH = 1200;
@@ -339,18 +340,23 @@ export function createTtsHandler({
       const timer = setTimeout(() => controller.abort(), Math.min(remaining, ATTEMPT_TIMEOUT_MS));
 
       try {
-        const response = await ai.models.generateContent({
-          model,
-          contents: [{ role: 'user', parts: [{ text: parsed.text }] }],
-          config: {
-            responseModalities: ['AUDIO'],
-            speechConfig: {
-              voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE_NAME } },
-            },
-            abortSignal: controller.signal,
-            httpOptions: { retryOptions: { attempts: 1 } },
-          },
-        });
+        // 503 UNAVAILABLE is retried three times per model before the next model.
+        const response = await withGeminiRetry(
+          () =>
+            ai.models.generateContent({
+              model,
+              contents: [{ role: 'user', parts: [{ text: parsed.text }] }],
+              config: {
+                responseModalities: ['AUDIO'],
+                speechConfig: {
+                  voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE_NAME } },
+                },
+                abortSignal: controller.signal,
+                httpOptions: { retryOptions: { attempts: 1 } },
+              },
+            }),
+          { signal: controller.signal, label: `tts:${model}`, logger }
+        );
 
         const inline = (response?.candidates?.[0]?.content?.parts || []).find(
           (part) => part?.inlineData?.data

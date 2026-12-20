@@ -78,6 +78,7 @@ import { createLabsHandler } from './aiLabs.js';
 import { createPatientSummaryHandler } from './patientSummary.js';
 import { createClaimRiskHandler } from './claimRisk.js';
 import { createAskRecordHandler } from './askRecord.js';
+import { AI_BUSY_MESSAGE, isGeminiUnavailable, withGeminiRetry } from './geminiRetry.js';
 import adminRouter from './admin.js';
 
 // Check GEMINI_API_KEY presence
@@ -168,18 +169,23 @@ async function generateTriageWithFallback(targetModelId, parts) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TRIAGE_ATTEMPT_TIMEOUT_MS);
     try {
-      const response = await ai.models.generateContent({
-        model: modelToTry,
-        contents: { parts },
-        config: {
-          systemInstruction: SYSTEM_INSTRUCTION_V2,
-          responseMimeType: 'application/json',
-          responseSchema: RESPONSE_SCHEMA,
-          temperature: 0.2,
-          abortSignal: controller.signal,
-          httpOptions: { retryOptions: { attempts: 1 } },
-        },
-      });
+      // 503 UNAVAILABLE is retried three times per model before the chain moves on.
+      const response = await withGeminiRetry(
+        () =>
+          ai.models.generateContent({
+            model: modelToTry,
+            contents: { parts },
+            config: {
+              systemInstruction: SYSTEM_INSTRUCTION_V2,
+              responseMimeType: 'application/json',
+              responseSchema: RESPONSE_SCHEMA,
+              temperature: 0.2,
+              abortSignal: controller.signal,
+              httpOptions: { retryOptions: { attempts: 1 } },
+            },
+          }),
+        { signal: controller.signal, label: `triage:${modelToTry}` }
+      );
       return { response, activeModelId: modelToTry };
     } catch (err) {
       lastError = err;
@@ -703,7 +709,9 @@ app.post('/api/triage', llmLimiter, async (req, res) => {
 
     return res.status(503).json({
       // Upstream details stay in the server log; the client only gets a reference ID.
-      error: `The triage engine is temporarily unavailable. Reference: ${incidentId}`,
+      error: isGeminiUnavailable(err)
+        ? AI_BUSY_MESSAGE
+        : `The triage engine is temporarily unavailable. Reference: ${incidentId}`,
       meta: {
         modelId: targetModelId,
         promptVersion: 'v2',
@@ -755,18 +763,23 @@ app.post(
       throw new Error('GEMINI_API_KEY is not configured on server. Please set it in Secrets.');
     }
 
-    const response = await ai.models.generateContent({
-      model: targetModelId,
-      contents: { parts: [{ text: visitDetails.trim() }] },
-      config: {
-        systemInstruction: buildSoapSystemInstruction(language),
-        responseMimeType: 'application/json',
-        responseSchema: SOAP_RESPONSE_SCHEMA,
-        temperature: 0.2,
-        abortSignal: soapController.signal,
-        httpOptions: { retryOptions: { attempts: 1 } },
-      },
-    });
+    // 503 UNAVAILABLE is retried three times total; every other error fails fast.
+    const response = await withGeminiRetry(
+      () =>
+        ai.models.generateContent({
+          model: targetModelId,
+          contents: { parts: [{ text: visitDetails.trim() }] },
+          config: {
+            systemInstruction: buildSoapSystemInstruction(language),
+            responseMimeType: 'application/json',
+            responseSchema: SOAP_RESPONSE_SCHEMA,
+            temperature: 0.2,
+            abortSignal: soapController.signal,
+            httpOptions: { retryOptions: { attempts: 1 } },
+          },
+        }),
+      { signal: soapController.signal, label: 'soap' }
+    );
     const latencyMs = Date.now() - startTime;
 
     const rawText = response.text?.trim() || '{}';
@@ -840,7 +853,9 @@ app.post(
     );
 
     return res.status(503).json({
-      error: `The SOAP note engine is temporarily unavailable. Reference: ${incidentId}`,
+      error: isGeminiUnavailable(err)
+        ? AI_BUSY_MESSAGE
+        : `The SOAP note engine is temporarily unavailable. Reference: ${incidentId}`,
       meta: {
         modelId: targetModelId,
         latencyMs,

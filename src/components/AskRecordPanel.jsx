@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { isAiBusyMessage, tryAgainButtonClass } from '../lib/aiBusy.js';
 
 const MAX_QUESTION = 500;
 
@@ -200,9 +201,15 @@ export default function AskRecordPanel({ canPickPatient = false }) {
       </div>
 
       {error && (
-        <p className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded px-2 py-1" role="alert">
-          {error}
-        </p>
+        <div className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded px-2 py-1" role="alert">
+          <p>{error}</p>
+          {isAiBusyMessage(error) && (
+            <button type="button" onClick={() => ask()} className={tryAgainButtonClass}>
+              <i className="fa-solid fa-rotate-right mr-1" aria-hidden="true" />
+              Try again
+            </button>
+          )}
+        </div>
       )}
 
       {result && (

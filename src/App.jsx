@@ -62,6 +62,12 @@ const APPEAL_ROLES = ['Doctor', 'Billing Staff', 'Practice Admin', 'Admin'];
 const ASK_RECORD_ROLES = ['Doctor', 'Practice Admin', 'Admin', 'Patient'];
 const ASK_RECORD_PICKER_ROLES = ['Doctor', 'Practice Admin', 'Admin'];
 
+// Mirrors the server: these pages read clinical records, which Billing Staff and
+// Admin cannot access, and only these roles may create an encounter.
+const CLINICAL_RECORD_ROLES = ['Doctor', 'Practice Admin', 'Patient'];
+const CLINICAL_RECORD_PAGES = ['labs', 'encounters'];
+const ENCOUNTER_CREATE_ROLES = ['Doctor', 'Practice Admin'];
+
 const NOTICE_KEY = 'nevrossa.trial-notice-dismissed';
 
 /** Six-digit code used by the simulated email verification screen. */
@@ -300,6 +306,18 @@ export default function App() {
   };
 
   const handleRetryData = () => setReloadKey((key) => key + 1);
+
+  // A role that cannot read a page should not be left on it (for example after
+  // signing in as Billing Staff or switching the preview role).
+  useEffect(() => {
+    if (!currentUser) return;
+    if (
+      CLINICAL_RECORD_PAGES.includes(activePage) &&
+      !CLINICAL_RECORD_ROLES.includes(currentUser.role)
+    ) {
+      setActivePage('dashboard');
+    }
+  }, [activePage, currentUser]);
 
   const displayUser = personaRole
     ? { ...currentUser, ...PERSONAS[personaRole] }
@@ -594,6 +612,7 @@ export default function App() {
         setMobileOpen={setMobileSidebarOpen}
         isAdmin={isAdminSession}
         onOpenAdmin={openAdmin}
+        sessionRole={currentUser.role}
       />
 
       {/* Mobile Drawer Backdrop Overlay */}
@@ -624,6 +643,7 @@ export default function App() {
           mobileOpen={mobileSidebarOpen}
           onOpenChatWith={handleOpenChatWith}
           onSignOut={handleSignOut}
+          canCreateEncounter={ENCOUNTER_CREATE_ROLES.includes(currentUser.role)}
         />
 
         <main id="main-content" tabIndex={-1} className="flex-1">

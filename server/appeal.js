@@ -20,6 +20,7 @@ import {
   APPEAL_CATEGORIES,
   APPEAL_LABEL,
 } from './prompt.js';
+import { AI_BUSY_MESSAGE, isGeminiUnavailable, withGeminiRetry } from './geminiRetry.js';
 
 export { APPEAL_LABEL };
 
@@ -236,19 +237,24 @@ export function createAppealHandler({
     });
 
     try {
-      const callPromise = ai.models.generateContent({
-        model: modelId,
-        contents: { parts: [{ text: buildAppealInput(parsed.appeal) }] },
-        config: {
-          systemInstruction: SYSTEM_INSTRUCTION_APPEAL,
-          responseMimeType: 'application/json',
-          responseSchema: APPEAL_RESPONSE_SCHEMA,
-          temperature: 0.1,
-          abortSignal: controller.signal,
-          // Fail fast instead of retrying silently behind the UI spinner.
-          httpOptions: { retryOptions: { attempts: 1 } },
-        },
-      });
+      // 503 UNAVAILABLE is retried three times total; every other error fails fast.
+      const callPromise = withGeminiRetry(
+        () =>
+          ai.models.generateContent({
+            model: modelId,
+            contents: { parts: [{ text: buildAppealInput(parsed.appeal) }] },
+            config: {
+              systemInstruction: SYSTEM_INSTRUCTION_APPEAL,
+              responseMimeType: 'application/json',
+              responseSchema: APPEAL_RESPONSE_SCHEMA,
+              temperature: 0.1,
+              abortSignal: controller.signal,
+              // Fail fast instead of retrying silently behind the UI spinner.
+              httpOptions: { retryOptions: { attempts: 1 } },
+            },
+          }),
+        { signal: controller.signal, label: 'appeal', logger }
+      );
 
       const response = await Promise.race([callPromise, timeoutPromise]);
       const latencyMs = Date.now() - startedAt;
@@ -306,7 +312,9 @@ export function createAppealHandler({
       );
 
       return res.status(503).json({
-        error: `The appeal assistant is temporarily unavailable. Reference: ${incidentId}`,
+        error: isGeminiUnavailable(err)
+          ? AI_BUSY_MESSAGE
+          : `The appeal assistant is temporarily unavailable. Reference: ${incidentId}`,
       });
     } finally {
       clearTimeout(timeoutId);

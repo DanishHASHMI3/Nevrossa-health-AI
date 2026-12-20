@@ -175,14 +175,18 @@ function scopeClause(scope, column = 'patient_id') {
   return { sql: ` WHERE ${column} = ANY($1::uuid[])`, params: [scope] };
 }
 
-/** The patient row shown in the dashboard: the caller's own, or the first patient. */
+/**
+ * The patient row shown in the dashboard: the caller's own, or the first
+ * patient. The id tie-break matters because the seeded patients share a
+ * creation timestamp, and the demo patient is seeded first.
+ */
 export async function getPrimaryPatient(session) {
   const scope = await patientScope(session);
   if (scope !== null) {
     if (scope.length === 0) return null;
     return queryOne('SELECT * FROM patients WHERE id = $1', [scope[0]]);
   }
-  return queryOne('SELECT * FROM patients ORDER BY created_at ASC, full_name ASC LIMIT 1');
+  return queryOne('SELECT * FROM patients ORDER BY created_at ASC, id ASC LIMIT 1');
 }
 
 /** Resolve a patient id the caller is allowed to write to. */
@@ -349,9 +353,11 @@ export async function listPatientAppointments(session, scope) {
 }
 
 /** Minimal patient directory for the staff patient picker. */
+// Same order as getPrimaryPatient, so a picker that defaults to the first entry
+// queries the same patient the dashboard shows.
 export async function listPatientDirectory() {
   const { rows } = await query(
-    'SELECT id, mrn, full_name FROM patients ORDER BY full_name ASC'
+    'SELECT id, mrn, full_name FROM patients ORDER BY created_at ASC, id ASC'
   );
   return rows;
 }

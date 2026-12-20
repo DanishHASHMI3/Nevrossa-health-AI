@@ -7,6 +7,7 @@ import {
   canShareSummary,
   summaryLanguageMeta,
 } from '../lib/patientSummary.js';
+import { isAiBusyMessage, tryAgainButtonClass } from '../lib/aiBusy.js';
 
 const MAX_SUMMARY_TEXT = 4000;
 /** Backstop around the server's 25 s model timeout. */
@@ -328,9 +329,15 @@ export default function PatientSummaryPanel({
       </div>
 
       {error && (
-        <p className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded px-2 py-1" role="alert">
-          {error}
-        </p>
+        <div className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded px-2 py-1" role="alert">
+          <p>{error}</p>
+          {isAiBusyMessage(error) && (
+            <button type="button" onClick={handleCreate} className={tryAgainButtonClass}>
+              <i className="fa-solid fa-rotate-right mr-1" aria-hidden="true" />
+              Try again
+            </button>
+          )}
+        </div>
       )}
 
       {draft && (

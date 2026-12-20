@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useEscapeKey } from '../lib/useEscapeKey.js';
 import PatientSummaryPanel from './PatientSummaryPanel.jsx';
 import SpeakVisitPanel from './SpeakVisitPanel.jsx';
+import { isAiBusyMessage, tryAgainButtonClass } from '../lib/aiBusy.js';
 
 const CONFIDENCE_BADGE = {
   high: 'bg-emerald-50 text-emerald-700',
@@ -498,9 +499,15 @@ ${soap.plan}`,
               </div>
 
               {aiError && (
-                <p className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded px-2 py-1">
-                  {aiError}
-                </p>
+                <div className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded px-2 py-1">
+                  <p>{aiError}</p>
+                  {isAiBusyMessage(aiError) && (
+                    <button type="button" onClick={handleGenerate} className={tryAgainButtonClass}>
+                      <i className="fa-solid fa-rotate-right mr-1" aria-hidden="true" />
+                      Try again
+                    </button>
+                  )}
+                </div>
               )}
 
               {/* AI medical coding suggestions — drafts only, never billed */}
@@ -536,9 +543,15 @@ ${soap.plan}`,
                 </div>
 
                 {codingError && (
-                  <p className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded px-2 py-1">
-                    {codingError}
-                  </p>
+                  <div className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded px-2 py-1">
+                    <p>{codingError}</p>
+                    {isAiBusyMessage(codingError) && (
+                      <button type="button" onClick={handleSuggestCodes} className={tryAgainButtonClass}>
+                        <i className="fa-solid fa-rotate-right mr-1" aria-hidden="true" />
+                        Try again
+                      </button>
+                    )}
+                  </div>
                 )}
 
                 {codingResult && (

@@ -10,6 +10,8 @@
  *   - logs contain metadata only (time, language, message length) — never text
  */
 
+import { AI_BUSY_MESSAGE, isGeminiUnavailable, withGeminiRetry } from './geminiRetry.js';
+
 export const MAX_MESSAGE_LENGTH = 1000;
 export const MAX_HISTORY_MESSAGES = 10;
 
@@ -514,21 +516,26 @@ export function createChatHandler({
       let streamedThisAttempt = false;
 
       try {
-        const stream = await ai.models.generateContentStream({
-          model,
-          contents: buildContents(parsed.message, parsed.history),
-          config: {
-            systemInstruction: systemPrompt,
-            temperature: 0.4,
-            maxOutputTokens: 900,
-            abortSignal: controller.signal,
-            // No `timeout` here: the SDK forwards it to Google as a request
-            // deadline and rejects anything below 10s. The AbortSignal above is
-            // our timer. Retries are off so a 503 fails fast instead of backing
-            // off silently for up to a minute.
-            httpOptions: { retryOptions: { attempts: 1 } },
-          },
-        });
+        // 503 UNAVAILABLE is retried three times total; every other error fails fast.
+        const stream = await withGeminiRetry(
+          () =>
+            ai.models.generateContentStream({
+              model,
+              contents: buildContents(parsed.message, parsed.history),
+              config: {
+                systemInstruction: systemPrompt,
+                temperature: 0.4,
+                maxOutputTokens: 900,
+                abortSignal: controller.signal,
+                // No `timeout` here: the SDK forwards it to Google as a request
+                // deadline and rejects anything below 10s. The AbortSignal above is
+                // our timer. The SDK's own retries stay off so each attempt is bounded
+                // by withGeminiRetry instead of backing off silently for a minute.
+                httpOptions: { retryOptions: { attempts: 1 } },
+              },
+            }),
+          { signal: controller.signal, label: `chat:${model}`, logger }
+        );
 
         for await (const chunk of stream) {
           const text = chunk?.text;
@@ -611,8 +618,8 @@ export function createChatHandler({
         type: 'error',
         message: quotaExhausted
           ? 'The assistant has used up its Gemini request quota for now. Please try again in a few minutes. If this is an emergency, contact your local emergency services now.'
-          : status === 503 || status === 500
-            ? 'The AI model is busy right now. Please try again in a moment.'
+          : isGeminiUnavailable(lastError)
+            ? AI_BUSY_MESSAGE
             : 'The AI assistant is temporarily unavailable. Please try again in a moment. If this is an emergency, contact your local emergency services now.',
       });
       logMeta({ streamed: false, failed: true, reason: 'upstream_error', status });

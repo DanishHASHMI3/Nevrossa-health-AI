@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useEscapeKey } from '../lib/useEscapeKey.js';
 import { downloadTextFile } from '../lib/download.js';
+import { isAiBusyMessage, tryAgainButtonClass } from '../lib/aiBusy.js';
 
 const CATEGORY_LABELS = {
   missing_prior_authorization: 'Missing prior authorization',
@@ -56,7 +57,7 @@ export default function AppealHelpPanel({ claim, isOpen, onClose, onShowToast })
   if (!isOpen) return null;
 
   const handleGenerate = async (event) => {
-    event.preventDefault();
+    event?.preventDefault();
     if (!denialReason.trim() || loading) return;
 
     requestRef.current?.abort();
@@ -260,12 +261,18 @@ export default function AppealHelpPanel({ claim, isOpen, onClose, onShowToast })
           </div>
 
           {error && (
-            <p
+            <div
               role="alert"
               className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded px-2 py-1"
             >
-              {error}
-            </p>
+              <p>{error}</p>
+              {isAiBusyMessage(error) && (
+                <button type="button" onClick={() => handleGenerate()} className={tryAgainButtonClass}>
+                  <i className="fa-solid fa-rotate-right mr-1" aria-hidden="true" />
+                  Try again
+                </button>
+              )}
+            </div>
           )}
 
           <div className="flex justify-end">

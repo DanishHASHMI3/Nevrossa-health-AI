@@ -15,6 +15,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { SYSTEM_INSTRUCTION_LABS, LABS_RESPONSE_SCHEMA, LABS_LANGUAGE_INSTRUCTIONS, LABS_LABEL } from './prompt.js';
+import { AI_BUSY_MESSAGE, isGeminiUnavailable, withGeminiRetry } from './geminiRetry.js';
 import { findCriticalValues } from './criticalValues.js';
 
 export { LABS_LABEL };
@@ -312,19 +313,24 @@ export function createLabsHandler({
     });
 
     try {
-      const callPromise = ai.models.generateContent({
-        model: modelId,
-        contents: { parts: [{ text: buildLabsInput(results) }] },
-        config: {
-          systemInstruction: buildLabsSystemPrompt(language),
-          responseMimeType: 'application/json',
-          responseSchema: LABS_RESPONSE_SCHEMA,
-          temperature: 0.2,
-          abortSignal: controller.signal,
-          // Fail fast instead of retrying silently behind the UI spinner.
-          httpOptions: { retryOptions: { attempts: 1 } },
-        },
-      });
+      // 503 UNAVAILABLE is retried three times total; every other error fails fast.
+      const callPromise = withGeminiRetry(
+        () =>
+          ai.models.generateContent({
+            model: modelId,
+            contents: { parts: [{ text: buildLabsInput(results) }] },
+            config: {
+              systemInstruction: buildLabsSystemPrompt(language),
+              responseMimeType: 'application/json',
+              responseSchema: LABS_RESPONSE_SCHEMA,
+              temperature: 0.2,
+              abortSignal: controller.signal,
+              // Fail fast instead of retrying silently behind the UI spinner.
+              httpOptions: { retryOptions: { attempts: 1 } },
+            },
+          }),
+        { signal: controller.signal, label: 'labs', logger }
+      );
 
       const response = await Promise.race([callPromise, timeoutPromise]);
       const latencyMs = Date.now() - startedAt;
@@ -371,7 +377,9 @@ export function createLabsHandler({
       );
 
       return res.status(503).json({
-        error: `The AI lab results explainer is temporarily unavailable. Reference: ${incidentId}`,
+        error: isGeminiUnavailable(err)
+          ? AI_BUSY_MESSAGE
+          : `The AI lab results explainer is temporarily unavailable. Reference: ${incidentId}`,
       });
     } finally {
       clearTimeout(timeoutId);

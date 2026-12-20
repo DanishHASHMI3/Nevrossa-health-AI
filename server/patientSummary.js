@@ -21,6 +21,7 @@ import {
   PATIENT_SUMMARY_RESPONSE_SCHEMA,
   PATIENT_SUMMARY_LABEL,
 } from './prompt.js';
+import { AI_BUSY_MESSAGE, isGeminiUnavailable, withGeminiRetry } from './geminiRetry.js';
 
 export { PATIENT_SUMMARY_LABEL };
 
@@ -191,19 +192,24 @@ export function createPatientSummaryHandler({
     });
 
     try {
-      const callPromise = ai.models.generateContent({
-        model: modelId,
-        contents: { parts: [{ text: buildPatientSummaryInput(note) }] },
-        config: {
-          systemInstruction: buildPatientSummarySystemPrompt(language),
-          responseMimeType: 'application/json',
-          responseSchema: PATIENT_SUMMARY_RESPONSE_SCHEMA,
-          temperature: 0.2,
-          abortSignal: controller.signal,
-          // Fail fast instead of retrying silently behind the UI spinner.
-          httpOptions: { retryOptions: { attempts: 1 } },
-        },
-      });
+      // 503 UNAVAILABLE is retried three times total; every other error fails fast.
+      const callPromise = withGeminiRetry(
+        () =>
+          ai.models.generateContent({
+            model: modelId,
+            contents: { parts: [{ text: buildPatientSummaryInput(note) }] },
+            config: {
+              systemInstruction: buildPatientSummarySystemPrompt(language),
+              responseMimeType: 'application/json',
+              responseSchema: PATIENT_SUMMARY_RESPONSE_SCHEMA,
+              temperature: 0.2,
+              abortSignal: controller.signal,
+              // Fail fast instead of retrying silently behind the UI spinner.
+              httpOptions: { retryOptions: { attempts: 1 } },
+            },
+          }),
+        { signal: controller.signal, label: 'patient-summary', logger }
+      );
 
       const response = await Promise.race([callPromise, timeoutPromise]);
       const latencyMs = Date.now() - startedAt;
@@ -244,7 +250,9 @@ export function createPatientSummaryHandler({
       );
 
       return res.status(503).json({
-        error: `The patient summary assistant is temporarily unavailable. Reference: ${incidentId}`,
+        error: isGeminiUnavailable(err)
+          ? AI_BUSY_MESSAGE
+          : `The patient summary assistant is temporarily unavailable. Reference: ${incidentId}`,
       });
     } finally {
       clearTimeout(timeoutId);

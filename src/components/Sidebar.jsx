@@ -10,7 +10,11 @@ export default function Sidebar({
   setMobileOpen,
   isAdmin = false,
   onOpenAdmin,
+  sessionRole,
 }) {
+  // Clinical record pages return 403 for Billing Staff and Admin on the server,
+  // so they are hidden here instead of opening a page that cannot load.
+  const RECORD_ROLES = ['Doctor', 'Practice Admin', 'Patient'];
   const userName = currentUser?.name || patient?.name || 'Signed-in user';
   const userRole = currentUser?.role || 'Clinician';
   const userInitials =
@@ -22,20 +26,23 @@ export default function Sidebar({
       .slice(0, 2)
       .join('')
       .toUpperCase();
+  const role = sessionRole || currentUser?.role;
+  const canSee = (item) => !item.roles || item.roles.includes(role);
+
   const navSections = [
     {
       title: 'Overview',
       items: [
         { id: 'dashboard', label: 'Dashboard', icon: 'fa-gauge-high' },
         { id: 'vitals', label: 'Vitals & Live ECG', icon: 'fa-wave-square' },
-        { id: 'labs', label: 'Lab Biomarkers', icon: 'fa-flask-vial' },
+        { id: 'labs', label: 'Lab Biomarkers', icon: 'fa-flask-vial', roles: RECORD_ROLES },
       ],
     },
     {
       title: 'Clinical & RCM',
       items: [
         { id: 'symptoms', label: 'AI Symptom Triage', icon: 'fa-stethoscope' },
-        { id: 'encounters', label: 'Encounters & SOAP', icon: 'fa-file-medical' },
+        { id: 'encounters', label: 'Encounters & SOAP', icon: 'fa-file-medical', roles: RECORD_ROLES },
         { id: 'billing', label: 'Insurance & Claims', icon: 'fa-file-invoice-dollar' },
         { id: 'telehealth', label: 'Telehealth Clinic', icon: 'fa-video' },
       ],
@@ -106,7 +113,10 @@ export default function Sidebar({
 
       {/* Smooth scrollable navigation */}
       <nav className="sidebar-nav">
-        {navSections.map((sec) => (
+        {navSections
+          .map((sec) => ({ ...sec, items: sec.items.filter(canSee) }))
+          .filter((sec) => sec.items.length > 0)
+          .map((sec) => (
           <div key={sec.title}>
             <div className="sidebar-section">{sec.title}</div>
             {sec.items.map((item) => {
@@ -128,7 +138,7 @@ export default function Sidebar({
               );
             })}
           </div>
-        ))}
+          ))}
       </nav>
 
       {/* Signed-in User Footer */}

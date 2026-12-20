@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useEscapeKey } from '../lib/useEscapeKey.js';
 import { claimRiskRuleLabel, riskLevelMeta } from '../lib/claimRisk.js';
+import { isAiBusyMessage, tryAgainButtonClass } from '../lib/aiBusy.js';
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
@@ -293,12 +294,18 @@ export default function ClaimModal({ isOpen, onClose, onSubmitClaim, onShowToast
           </div>
 
           {riskError && (
-            <p
+            <div
               role="alert"
               className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded px-2 py-1"
             >
-              {riskError}
-            </p>
+              <p>{riskError}</p>
+              {isAiBusyMessage(riskError) && (
+                <button type="button" onClick={handleCheckRisk} className={tryAgainButtonClass}>
+                  <i className="fa-solid fa-rotate-right mr-1" aria-hidden="true" />
+                  Try again
+                </button>
+              )}
+            </div>
           )}
 
           {riskResult && (

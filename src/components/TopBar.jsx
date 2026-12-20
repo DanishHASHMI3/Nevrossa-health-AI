@@ -10,8 +10,9 @@ export default function TopBar({
   mobileOpen = false,
   onOpenChatWith,
   onSignOut,
-  roleId,
-  onSwitchRole,
+  	roleId,
+	onSwitchRole,
+	canCreateEncounter = true,
 }) {
   const [searchVal, setSearchVal] = useState('');
   const [searchResults, setSearchResults] = useState([]);
@@ -160,16 +161,18 @@ export default function TopBar({
 
       {/* Action Controls & Dropdowns */}
       <div className="top-bar-actions">
-        {/* Quick Action: Instant SOAP */}
-        <button
-          type="button"
-          onClick={onOpenNewEncounter}
-          className="btn btn-primary text-xs !py-2 whitespace-nowrap"
-        >
-          <i className="fa-solid fa-plus mr-1" aria-hidden="true" />
-          <span className="hidden md:inline">New SOAP Encounter</span>
-          <span className="md:hidden">New SOAP</span>
-        </button>
+        {/* Quick Action: Instant SOAP. Only roles that may save an encounter. */}
+        {canCreateEncounter && (
+          <button
+            type="button"
+            onClick={onOpenNewEncounter}
+            className="btn btn-primary text-xs !py-2 whitespace-nowrap"
+          >
+            <i className="fa-solid fa-plus mr-1" aria-hidden="true" />
+            <span className="hidden md:inline">New SOAP Encounter</span>
+            <span className="md:hidden">New SOAP</span>
+          </button>
+        )}
 
         {/* Notifications */}
         <div>
